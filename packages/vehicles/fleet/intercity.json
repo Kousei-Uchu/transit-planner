@@ -1,0 +1,501 @@
+{
+  "schema": 1,
+  "generated": "2026-12-07",
+  "classes": [
+    {
+      "id": "oscar",
+      "name": "Oscar (H set)",
+      "operator": "NSW TrainLink",
+      "builder": "United Group Rail",
+      "introduced": "2006-2012",
+      "carTypes": [
+        {
+          "id": "control-trailer",
+          "name": "Control trailer carriage",
+          "cab": true,
+          "seats": 102,
+          "fleetCount": 110,
+          "weightTonnes": 49,
+          "lengthMm": 20340,
+          "widthMm": 3034,
+          "heightMm": 4403
+        },
+        {
+          "id": "motor",
+          "name": "Motor carriage",
+          "cab": false,
+          "seats": 118,
+          "fleetCount": 55,
+          "weightTonnes": 52,
+          "lengthMm": 20435,
+          "widthMm": 3034,
+          "heightMm": 4403
+        },
+        {
+          "id": "motor-with-toilet",
+          "name": "Motor carriage (with toilet)",
+          "cab": false,
+          "seats": 110,
+          "fleetCount": 55,
+          "weightTonnes": 51,
+          "lengthMm": 20435,
+          "widthMm": 3034,
+          "heightMm": 4403,
+          "facilities": {
+            "toilet": "present"
+          }
+        }
+      ],
+      "features": [
+        "Portable boarding ramp",
+        "Wheelchair accessible entrances",
+        "Symbol on accessible entrances",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area",
+        "Allocated wheelchair spaces",
+        "Priority seating",
+        "Electronic information screens",
+        "Audio information announcements",
+        "Hearing induction loop (with T-switch)",
+        "Emergency help point",
+        "Colour contrasted yellow doors",
+        "Announcement when doors close",
+        "Warning tone when doors close",
+        "Toilet",
+        "Accessible toilet",
+        "Air conditioning"
+      ],
+      "keys": [
+        {
+          "kind": "trip-id-set-type",
+          "value": "H",
+          "source": {
+            "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_5_open%20data.pdf",
+            "title": "Real Time Train Technical Document v3.5 (open data), train set types",
+            "publisher": "Transport for NSW",
+            "read": "2026-12-07"
+          },
+          "confirmedInFeed": false
+        }
+      ],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/oscar-trains",
+          "title": "Oscar trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-09-11"
+        },
+        {
+          "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_5_open%20data.pdf",
+          "title": "Real Time Train Technical Document v3.5 (open data), train set types",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07"
+        },
+        {
+          "url": "https://www.wikipedia.com/wiki/NSW_TrainLink_H_set",
+          "title": "NSW TrainLink H set",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole unless a car type below carries its own `facilities`. A feature missing from the list is unknown, not absent.",
+        "The toilet is recorded only on the car TfNSW names \"with toilet\". The page does not say whether that toilet is the accessible one (the class list has both) and does not say the other cars have none, so they are left unstated.",
+        "No car order recorded: no source read gives one. Wikipedia gives 55 four-car sets, which matches 110 control trailers and 55 + 55 motor cars only if each set has two control trailers, one motor and one motor-with-toilet car; that is a count check, not a stated order.",
+        "Operator differs between sources (the TfNSW page says NSW TrainLink, Wikipedia says Sydney Trains for its current operation). Not used for matching.",
+        "The third-party car name list agrees: a lavatory car (Oscar ONL, Hunter HMT, Endeavour TE) and, for Endeavour, a luggage area car (LE). Corroboration only; no figure taken from it."
+      ]
+    },
+    {
+      "id": "hunter",
+      "name": "Hunter (J set)",
+      "operator": "NSW TrainLink",
+      "builder": "United Group Rail",
+      "introduced": "2006-2007",
+      "carTypes": [
+        {
+          "id": "control-motor",
+          "name": "Control motor carriage",
+          "cab": true,
+          "seats": 77,
+          "fleetCount": 7,
+          "weightTonnes": 61,
+          "lengthMm": 25250,
+          "widthMm": 2930,
+          "heightMm": 4240
+        },
+        {
+          "id": "motor-with-toilet",
+          "name": "Motor carriage (with toilet)",
+          "seats": 69,
+          "fleetCount": 7,
+          "weightTonnes": 61,
+          "lengthMm": 25250,
+          "widthMm": 2930,
+          "heightMm": 4240,
+          "facilities": {
+            "toilet": "present"
+          }
+        }
+      ],
+      "features": [
+        "Portable boarding ramp",
+        "Wheelchair accessible entrances",
+        "Symbol on accessible entrances",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area",
+        "Allocated wheelchair spaces",
+        "Priority seating",
+        "Electronic information screens",
+        "Audio information announcements",
+        "Hearing induction loop (with T-switch)",
+        "Emergency help point",
+        "Colour contrasted yellow doors",
+        "Announcement when doors close",
+        "Warning tone when doors close",
+        "Toilet",
+        "Accessible toilet",
+        "Baby change table",
+        "Air conditioning"
+      ],
+      "keys": [
+        {
+          "kind": "trip-id-set-type",
+          "value": "J",
+          "source": {
+            "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_5_open%20data.pdf",
+            "title": "Real Time Train Technical Document v3.5 (open data), train set types",
+            "publisher": "Transport for NSW",
+            "read": "2026-12-07"
+          },
+          "confirmedInFeed": false
+        }
+      ],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/hunter-trains",
+          "title": "Hunter trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-09-11"
+        },
+        {
+          "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_5_open%20data.pdf",
+          "title": "Real Time Train Technical Document v3.5 (open data), train set types",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07"
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/New_South_Wales_Hunter_railcar",
+          "title": "New South Wales Hunter railcar",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole unless a car type below carries its own `facilities`. A feature missing from the list is unknown, not absent.",
+        "Seven two-car sets (7 of each car type, Wikipedia agrees). Both cars are diesel railcars with a cab; TfNSW names only the first \"control\", so `cab` is not set on the toilet car.",
+        "The toilet is recorded only on the car TfNSW names \"with toilet\"; whether it is the accessible toilet is not stated per car.",
+        "No car order recorded.",
+        "The third-party car name list agrees: a lavatory car (Oscar ONL, Hunter HMT, Endeavour TE) and, for Endeavour, a luggage area car (LE). Corroboration only; no figure taken from it."
+      ]
+    },
+    {
+      "id": "v-set",
+      "name": "V-set",
+      "operator": "NSW TrainLink",
+      "builder": "Comeng",
+      "introduced": "1970-1989",
+      "carTypes": [
+        {
+          "id": "control-motor",
+          "name": "Control motor carriage",
+          "cab": true,
+          "seats": {
+            "min": 88,
+            "max": 96
+          },
+          "fleetCount": 120,
+          "weightTonnes": {
+            "min": 59,
+            "max": 61
+          },
+          "lengthMm": 23968,
+          "widthMm": 2928,
+          "heightMm": 4382
+        },
+        {
+          "id": "trailer",
+          "name": "Trailer carriage",
+          "cab": false,
+          "seats": {
+            "min": 92,
+            "max": 122
+          },
+          "fleetCount": 105,
+          "weightTonnes": 40,
+          "lengthMm": 23965,
+          "widthMm": 2928,
+          "heightMm": 4382
+        }
+      ],
+      "features": [
+        "Wheelchair accessible entrances (some)",
+        "Symbol on accessible entrances",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area (some)",
+        "Allocated wheelchair spaces (some)",
+        "Priority seating",
+        "Audio information announcements",
+        "Colour contrasted yellow doors",
+        "Announcement when doors close",
+        "Toilet",
+        "Air conditioning"
+      ],
+      "keys": [],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/v-set-trains",
+          "title": "V-set trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-09-11"
+        },
+        {
+          "url": "https://www.transport.nsw.gov.au/projects/current-projects/new-intercity-fleet",
+          "title": "Mariyung Fleet (project page, search excerpt)",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07"
+        },
+        {
+          "url": "https://wikiwand.com/en/NSW_TrainLink_V_set",
+          "title": "NSW TrainLink V set (Wikiwand copy of Wikipedia)",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole unless a car type below carries its own `facilities`. A feature missing from the list is unknown, not absent.",
+        "Seating and weight are ranges because TfNSW gives ranges for the many series. The page lists a toilet for the class but not which cars carry it.",
+        "Wikipedia gives four-car sets. No car order recorded.",
+        "Retired: the TfNSW Mariyung project page (search excerpt) says all V-sets on the Central Coast and Newcastle Line were retired from passenger service; the fleet pages are from 2020 and do not track retirements. Check current service before relying on this class.",
+        "No trip-id set type letter recorded; the part of the technical document read does not name one."
+      ]
+    },
+    {
+      "id": "endeavour",
+      "name": "Endeavour",
+      "operator": "NSW TrainLink",
+      "builder": "Adtranz",
+      "introduced": "1994-1996",
+      "carTypes": [
+        {
+          "id": "te",
+          "name": "(TE) Control motor carriage (with toilet)",
+          "cab": true,
+          "seats": 82,
+          "fleetCount": 14,
+          "weightTonnes": 57,
+          "lengthMm": 25250,
+          "widthMm": 2921,
+          "heightMm": 4110,
+          "facilities": {
+            "toilet": "present"
+          }
+        },
+        {
+          "id": "le",
+          "name": "(LE) Control motor carriage (with luggage area)",
+          "cab": true,
+          "seats": 95,
+          "fleetCount": 14,
+          "weightTonnes": 57,
+          "lengthMm": 25250,
+          "widthMm": 2921,
+          "heightMm": 4110
+        }
+      ],
+      "features": [
+        "Portable boarding ramp",
+        "Wheelchair accessible entrances",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area",
+        "Allocated wheelchair spaces",
+        "Priority seating",
+        "Audio information announcements",
+        "Colour contrasted yellow doors",
+        "Announcement when doors close",
+        "Toilet",
+        "Accessible toilet",
+        "Baby change table",
+        "Air conditioning"
+      ],
+      "keys": [],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/endeavour-trains",
+          "title": "Endeavour trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-09-11"
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/New_South_Wales_Endeavour_railcar",
+          "title": "New South Wales Endeavour railcar",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole unless a car type below carries its own `facilities`. A feature missing from the list is unknown, not absent.",
+        "Two-car sets: one TE and one LE (Wikipedia). TfNSW names the LE car \"with luggage area\" but gives no count of racks, so only the fact that it has a luggage area is recorded in its name; `facilities` is left empty for it.",
+        "The toilet is recorded only on the TE car; whether it is the accessible toilet is not stated per car.",
+        "No trip-id set type letter recorded.",
+        "The third-party car name list agrees: a lavatory car (Oscar ONL, Hunter HMT, Endeavour TE) and, for Endeavour, a luggage area car (LE). Corroboration only; no figure taken from it."
+      ]
+    },
+    {
+      "id": "mariyung",
+      "name": "Mariyung (D set)",
+      "operator": "Sydney Trains",
+      "builder": "Hyundai Rotem",
+      "introduced": "2024",
+      "carTypes": [
+        {
+          "id": "a-car",
+          "name": "A Car",
+          "seats": 79,
+          "fleetCount": 250,
+          "weightTonnes": 48.464,
+          "lengthMm": 20435,
+          "widthMm": 3034,
+          "heightMm": 4386,
+          "facilities": {
+            "toilet": "none",
+            "quiet": true
+          }
+        },
+        {
+          "id": "b-car",
+          "name": "B Car",
+          "seats": 80,
+          "fleetCount": 180,
+          "weightTonnes": 52.016,
+          "lengthMm": 20340,
+          "widthMm": 3034,
+          "heightMm": 4399,
+          "facilities": {
+            "toilet": "accessible",
+            "quiet": false,
+            "bikeRack": 3
+          }
+        },
+        {
+          "id": "c-car",
+          "name": "C Car",
+          "seats": 87,
+          "fleetCount": 125,
+          "weightTonnes": 51,
+          "lengthMm": 20340,
+          "widthMm": 3034,
+          "heightMm": 4399,
+          "facilities": {
+            "toilet": "none",
+            "quiet": false
+          }
+        },
+        {
+          "id": "d-car",
+          "name": "D Car",
+          "seats": 86,
+          "fleetCount": 55,
+          "weightTonnes": 46.12,
+          "lengthMm": 20340,
+          "widthMm": 3034,
+          "heightMm": 4399,
+          "facilities": {
+            "toilet": "none",
+            "quiet": false,
+            "luggageRack": 1
+          }
+        }
+      ],
+      "features": [
+        "Wider two-by-two seating with armrests, coat hooks and high seat backs",
+        "Fold down seatback tray tables",
+        "USB and 240V mobile device charging ports",
+        "Dedicated spaces for luggage, prams and bicycles",
+        "Portable boarding ramp",
+        "Wheelchair accessible entrances",
+        "Large decal on accessible entrances",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area",
+        "Allocated wheelchair spaces",
+        "Clearly defined priority seating and quiet car",
+        "Baby Change facilities",
+        "External displays providing information on destination, capacity, facilities and stopping information.",
+        "Electronic information screens, showing facilities on the train",
+        "Audio information announcements",
+        "Hearing induction loop (with T-switch)",
+        "Emergency help point with braille feature",
+        "Colour contrasted orange doors",
+        "Announcement when doors close",
+        "Warning tone when doors close",
+        "Toilet",
+        "Wider, less steep staircase",
+        "Accessible toilet",
+        "Modern lighting, heating and air conditioning",
+        "Internal and external CCTV cameras",
+        "Quiet carriages with darker ceilings for a more restful journey"
+      ],
+      "keys": [
+        {
+          "kind": "trip-id-set-type",
+          "value": "D",
+          "source": {
+            "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_5_open%20data.pdf",
+            "title": "Real Time Train Technical Document v3.5 (open data), train set types",
+            "publisher": "Transport for NSW",
+            "read": "2026-12-07"
+          },
+          "confirmedInFeed": true
+        }
+      ],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/sydney-intercity-train-fleet/mariyung-trains",
+          "title": "Mariyung trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2024-11-29"
+        },
+        {
+          "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_5_open%20data.pdf",
+          "title": "Real Time Train Technical Document v3.5 (open data), train set types",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07"
+        },
+        {
+          "url": "https://www.transport.nsw.gov.au/projects/current-projects/new-intercity-fleet",
+          "title": "Mariyung Fleet (project page, search excerpt)",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "This is the only TfNSW fleet page that states per-car toilet, quiet-carriage, bike rack and luggage rack figures. `toilet: none` means the page gives 0 ambulant and 0 accessible toilets for that car type. Bike rack 3 and luggage rack 1 are the page's own counts and units.",
+        "The four car types add up to 250 + 180 + 125 + 55 = 610, the carriage total on the TfNSW Mariyung project page (search excerpt).",
+        "TfNSW's Mariyung page gives no car order and no cab marking, so neither is recorded. Sets run as 4, 6, 8 or 10 cars (project page excerpt), so the A to D mix per set varies.",
+        "The car-number list used for other classes has Mariyung blocks that do not reconcile with these counts (see car-numbers.json `notImported`), so no car numbers are attached to this class.",
+        "Operator: the project page says services moved from NSW TrainLink to Sydney Trains. Not used for matching.",
+        "Set type letter D seen in the live vehicle descriptor on Central to Lithgow and Kiama runs, 7 Dec 2026 (check-vehicles). The third-party set list agrees (D, Mariyung), and its car names (DNL lavatory, DND luggage rack) agree with TfNSW's B car toilet and D car luggage rack."
+      ]
+    }
+  ]
+}

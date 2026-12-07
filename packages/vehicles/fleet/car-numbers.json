@@ -1,0 +1,344 @@
+{
+  "schema": 1,
+  "generated": "2026-12-07",
+  "source": {
+    "url": "https://github.com/SamLeatherdale/sydneytrainscarlookup",
+    "title": "sydneytrainscarlookup (src/data: data_ranges.csv, data_sets.csv, data_carnames.csv)",
+    "publisher": "Other",
+    "read": "2026-12-07",
+    "pageModified": "2025-02-23",
+    "licenseNote": "No licence file in the repository. Cited as a source of facts (number blocks); ask the author before copying more or redistributing."
+  },
+  "ranges": [
+    {
+      "classId": "waratah-a",
+      "carTypeId": "driving-trailer",
+      "start": 6301,
+      "end": 6380,
+      "listCode": "A/D",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-a",
+      "carTypeId": "driving-trailer",
+      "start": 6401,
+      "end": 6480,
+      "listCode": "A/D",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-a",
+      "carTypeId": "motor",
+      "start": 5301,
+      "end": 5380,
+      "listCode": "A/N",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-a",
+      "carTypeId": "motor",
+      "start": 5401,
+      "end": 5480,
+      "listCode": "A/N",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-a",
+      "carTypeId": "motor",
+      "start": 5501,
+      "end": 5580,
+      "listCode": "A/N",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-a",
+      "carTypeId": "motor",
+      "start": 5601,
+      "end": 5680,
+      "listCode": "A/N",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-a",
+      "carTypeId": "trailer",
+      "start": 6501,
+      "end": 6580,
+      "listCode": "A/T",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-a",
+      "carTypeId": "trailer",
+      "start": 6601,
+      "end": 6680,
+      "listCode": "A/T",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-b-series-2",
+      "carTypeId": "driving-trailer",
+      "start": 1101,
+      "end": 1124,
+      "listCode": "B/D",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-b-series-2",
+      "carTypeId": "driving-trailer",
+      "start": 1201,
+      "end": 1224,
+      "listCode": "B/D",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-b-series-2",
+      "carTypeId": "trailer",
+      "start": 1301,
+      "end": 1324,
+      "listCode": "B/T",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-b-series-2",
+      "carTypeId": "trailer",
+      "start": 1401,
+      "end": 1424,
+      "listCode": "B/T",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-b-series-2",
+      "carTypeId": "motor",
+      "start": 1601,
+      "end": 1624,
+      "listCode": "B/N",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-b-series-2",
+      "carTypeId": "motor",
+      "start": 1701,
+      "end": 1724,
+      "listCode": "B/N",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-b-series-2",
+      "carTypeId": "motor",
+      "start": 1801,
+      "end": 1824,
+      "listCode": "B/N",
+      "confirmed": true
+    },
+    {
+      "classId": "waratah-b-series-2",
+      "carTypeId": "motor",
+      "start": 1901,
+      "end": 1924,
+      "listCode": "B/N",
+      "confirmed": true
+    },
+    {
+      "classId": "millennium",
+      "carTypeId": "control-trailer",
+      "start": 1001,
+      "end": 1073,
+      "listCode": "M/D",
+      "confirmed": true
+    },
+    {
+      "classId": "millennium",
+      "carTypeId": "non-control-motor",
+      "start": 1501,
+      "end": 1573,
+      "listCode": "M/N",
+      "confirmed": true
+    },
+    {
+      "classId": "tangara",
+      "carTypeId": "control-motor",
+      "start": 6101,
+      "end": 6289,
+      "listCode": "T/D",
+      "confirmed": true
+    },
+    {
+      "classId": "tangara",
+      "carTypeId": "motor",
+      "start": 5101,
+      "end": 5285,
+      "listCode": "T/N",
+      "confirmed": true
+    },
+    {
+      "classId": "tangara",
+      "carTypeId": "control-motor",
+      "start": 6801,
+      "end": 6841,
+      "listCode": "T/D (TG)",
+      "confirmed": true,
+      "note": "Converted G set (confirmed in the list)"
+    },
+    {
+      "classId": "tangara",
+      "carTypeId": "motor",
+      "start": 5801,
+      "end": 5820,
+      "listCode": "T/N (TG)",
+      "confirmed": false,
+      "note": "Converted G set (unconfirmed in the list)"
+    },
+    {
+      "classId": "tangara",
+      "carTypeId": "motor",
+      "start": 5851,
+      "end": 5870,
+      "listCode": "T/N (TG)",
+      "confirmed": false,
+      "note": "Converted G set (unconfirmed in the list)"
+    },
+    {
+      "classId": "k-set",
+      "carTypeId": "control-motor",
+      "start": 3501,
+      "end": 3580,
+      "listCode": "K/C",
+      "confirmed": true
+    },
+    {
+      "classId": "k-set",
+      "carTypeId": "trailer",
+      "start": 4096,
+      "end": 4099,
+      "listCode": "K/D",
+      "confirmed": true,
+      "note": "The list calls these driving trailers; TfNSW names only control motor and trailer carriages (80 of each, which 4 + 76 trailers match)"
+    },
+    {
+      "classId": "k-set",
+      "carTypeId": "trailer",
+      "start": 4171,
+      "end": 4246,
+      "listCode": "K/T",
+      "confirmed": true
+    },
+    {
+      "classId": "oscar",
+      "carTypeId": "control-trailer",
+      "start": 6843,
+      "end": 6854,
+      "listCode": "H/OD",
+      "confirmed": true
+    },
+    {
+      "classId": "oscar",
+      "carTypeId": "control-trailer",
+      "start": 6901,
+      "end": 6999,
+      "listCode": "H/OD",
+      "confirmed": true
+    },
+    {
+      "classId": "oscar",
+      "carTypeId": "motor",
+      "start": 5821,
+      "end": 5826,
+      "listCode": "H/ON",
+      "confirmed": true
+    },
+    {
+      "classId": "oscar",
+      "carTypeId": "motor",
+      "start": 5901,
+      "end": 5949,
+      "listCode": "H/ON",
+      "confirmed": true
+    },
+    {
+      "classId": "oscar",
+      "carTypeId": "motor-with-toilet",
+      "start": 5871,
+      "end": 5876,
+      "listCode": "H/ONL",
+      "confirmed": true
+    },
+    {
+      "classId": "oscar",
+      "carTypeId": "motor-with-toilet",
+      "start": 5951,
+      "end": 5999,
+      "listCode": "H/ONL",
+      "confirmed": true
+    },
+    {
+      "classId": "hunter",
+      "carTypeId": "control-motor",
+      "start": 2701,
+      "end": 2707,
+      "listCode": "Hunter/HM",
+      "confirmed": true,
+      "corroboratedBy": [
+        {
+          "url": "https://en.wikipedia.org/wiki/New_South_Wales_Hunter_railcar",
+          "title": "New South Wales Hunter railcar",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ]
+    },
+    {
+      "classId": "hunter",
+      "carTypeId": "motor-with-toilet",
+      "start": 2751,
+      "end": 2757,
+      "listCode": "Hunter/HMT",
+      "confirmed": true,
+      "corroboratedBy": [
+        {
+          "url": "https://en.wikipedia.org/wiki/New_South_Wales_Hunter_railcar",
+          "title": "New South Wales Hunter railcar",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ]
+    },
+    {
+      "classId": "endeavour",
+      "carTypeId": "te",
+      "start": 2801,
+      "end": 2815,
+      "listCode": "Endeavour/TE",
+      "confirmed": true,
+      "corroboratedBy": [
+        {
+          "url": "https://en.wikipedia.org/wiki/New_South_Wales_Endeavour_railcar",
+          "title": "New South Wales Endeavour railcar",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ]
+    },
+    {
+      "classId": "endeavour",
+      "carTypeId": "le",
+      "start": 2851,
+      "end": 2865,
+      "listCode": "Endeavour/LE",
+      "confirmed": true,
+      "corroboratedBy": [
+        {
+          "url": "https://en.wikipedia.org/wiki/New_South_Wales_Endeavour_railcar",
+          "title": "New South Wales Endeavour railcar",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ]
+    }
+  ],
+  "notImported": [
+    "V-set (all VS series rows): the list's blocks overlap between series 3 and 4 (DIM 8037-8092 and 8069-8092, DIT 9101-9184 and 9115-9138), so a car number would match two series.",
+    "Mariyung (D set): the list's blocks (DD, DDA, DNL, DT, DN, DND, 61 or 122 cars each) do not reconcile with TfNSW's 250, 180, 125 and 55 cars per A, B, C and D type.",
+    "S set and C set: retired or not on the TfNSW fleet index, so no class entry exists to attach them to.",
+    "Sydney Metro: the list has no Metro numbers."
+  ]
+}

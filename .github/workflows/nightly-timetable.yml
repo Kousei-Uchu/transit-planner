@@ -1,0 +1,39 @@
+# Rebuilds the timetable every night and publishes it as assets on a rolling GitHub Release ("timetable-latest").
+# Setup (once): repository Settings > Secrets and variables > Actions > New repository secret: TFNSW_API_KEY.
+# Run by hand: Actions tab > "Nightly timetable" > Run workflow.
+# If the build fails its sanity checks (scripts/build-timetable.sh), nothing is published and the old files stay.
+name: Nightly timetable
+on:
+  schedule:
+    - cron: '30 17 * * *'   # 17:30 UTC = 04:30 Sydney (AEDT) / 03:30 (AEST)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: nightly-timetable
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests (a broken compiler must not publish data)
+        run: npm test
+      - name: Build timetable
+        env:
+          TFNSW_API_KEY: ${{ secrets.TFNSW_API_KEY }}
+        run: bash scripts/build-timetable.sh
+      - name: Publish to the timetable-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          date -u +"Built %Y-%m-%d %H:%M UTC" > data/BUILT.txt
+          gh release view timetable-latest >/dev/null 2>&1 || gh release create timetable-latest --title "Latest timetable" --notes "Rebuilt nightly by .github/workflows/nightly-timetable.yml" --latest=false
+          gh release upload timetable-latest data/timetable.bin data/timetable.shapes.json data/BUILT.txt --clobber
+          gh release edit timetable-latest --notes "$(cat data/BUILT.txt). $(grep -E '^\{"stops":' data/compile.log | tail -1)"

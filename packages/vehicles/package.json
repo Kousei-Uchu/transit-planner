@@ -1,0 +1,9 @@
+{
+  "name": "@transit/vehicles",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Curated, sourced fleet reference for the vehicle view (M5a). Every entry names the page it came from. Pure TypeScript.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
+}

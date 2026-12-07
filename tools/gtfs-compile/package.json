@@ -1,0 +1,10 @@
+{
+  "name": "@transit/gtfs-compile",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Compiles unzipped GTFS feeds into the compact timetable format used by the engine",
+  "type": "module",
+  "dependencies": {
+    "@transit/engine": "*"
+  }
+}

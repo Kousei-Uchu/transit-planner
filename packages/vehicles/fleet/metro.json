@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "generated": "2026-12-07",
+  "classes": [
+    {
+      "id": "sydney-metro-metropolis",
+      "name": "Sydney Metro Metropolis",
+      "operator": "Sydney Metro",
+      "builder": "Alstom",
+      "introduced": "2019",
+      "carTypes": [
+        {
+          "id": "tc",
+          "name": "TC",
+          "cab": true
+        },
+        {
+          "id": "mpc",
+          "name": "MPC",
+          "cab": false
+        },
+        {
+          "id": "mc",
+          "name": "MC",
+          "cab": false
+        }
+      ],
+      "formation": {
+        "cars": [
+          "tc",
+          "mpc",
+          "mc",
+          "mc",
+          "mpc",
+          "tc"
+        ],
+        "evidence": "wiki-only",
+        "source": {
+          "url": "https://mobileapps.wikiwand.com/en/Sydney_Metro_Metropolis_Stock",
+          "title": "Sydney Metro Metropolis Stock (Wikiwand copy of Wikipedia)",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      },
+      "features": [
+        "Three double doors per side per carriage",
+        "Heating and air-conditioning in all metro trains",
+        "Wheelchair spaces, separate priority seating and emergency intercoms inside trains",
+        "Continuous mobile phone coverage throughout the metro network",
+        "Two multi-purpose areas per train for prams, luggage and bicycles"
+      ],
+      "keys": [],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://www.sydneymetro.info/metro-trains",
+          "title": "Sydney's new train | Sydney Metro",
+          "publisher": "Sydney Metro",
+          "read": "2026-12-07"
+        },
+        {
+          "url": "https://mobileapps.wikiwand.com/en/Sydney_Metro_Metropolis_Stock",
+          "title": "Sydney Metro Metropolis Stock (Wikiwand copy of Wikipedia)",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "The Sydney Metro page gives class-level features only: no per-car facilities, seat counts, dimensions or car order. The two multi-purpose areas are per train; which cars hold them is not stated.",
+        "Car type names and the order TC-MPC-MC-MC-MPC-TC are from Wikipedia only (wiki only). The abbreviations are Wikipedia's and are not expanded by the official page.",
+        "The Wikipedia text read says car 01 always faces the Tallawong end and car 02 the Sydenham end, which would fix the orientation by car number. Search excerpt only; not verified, and not yet matched to the feed.",
+        "Wikipedia gives 270 cars in 45 six-car sets. The Western Sydney Airport line trains (Inspiro, 3 or 4 cars) are not covered.",
+        "Metro carries no trip-id set type letter in the technical document excerpts read."
+      ]
+    }
+  ]
+}

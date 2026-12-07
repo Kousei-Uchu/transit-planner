@@ -1,0 +1,11 @@
+{
+  "name": "@transit/bench",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Builds a synthetic Sydney-sized network and measures engine load and search times",
+  "type": "module",
+  "dependencies": {
+    "@transit/engine": "*",
+    "@transit/fares": "*"
+  }
+}

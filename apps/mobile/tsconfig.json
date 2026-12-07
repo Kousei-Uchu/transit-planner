@@ -1,0 +1,13 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "paths": {
+      "@transit/engine": ["../../packages/engine/src"],
+      "@transit/app-core": ["../../packages/app-core/src"],
+      "@transit/realtime": ["../../packages/realtime/src"]
+    }
+  },
+  "include": ["index.ts", "src"]
+}

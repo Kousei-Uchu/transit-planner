@@ -1,0 +1,469 @@
+{
+  "schema": 1,
+  "generated": "2026-12-07",
+  "classes": [
+    {
+      "id": "waratah-a",
+      "name": "Waratah (A set)",
+      "operator": "Sydney Trains",
+      "builder": "Reliance Rail",
+      "introduced": "2011",
+      "carTypes": [
+        {
+          "id": "driving-trailer",
+          "name": "Trailer driving carriage",
+          "cab": true,
+          "seats": 101,
+          "fleetCount": "158 (Series 2: 48 at project completion)",
+          "weightTonnes": 51,
+          "lengthMm": 20000,
+          "widthMm": 3035,
+          "heightMm": 4410
+        },
+        {
+          "id": "motor",
+          "name": "Motor carriage",
+          "cab": false,
+          "seats": 118,
+          "fleetCount": "312 (Series 2: 96 at project completion)",
+          "weightTonnes": 51,
+          "lengthMm": 19393,
+          "widthMm": 3035,
+          "heightMm": 4410
+        },
+        {
+          "id": "trailer",
+          "name": "Trailer carriage",
+          "cab": false,
+          "seats": 110,
+          "fleetCount": "156 (Series 2: 96 at project completion)",
+          "weightTonnes": 48,
+          "lengthMm": 19482,
+          "widthMm": 3035,
+          "heightMm": 4410
+        }
+      ],
+      "formation": {
+        "cars": [
+          "driving-trailer",
+          "motor",
+          "motor",
+          "trailer",
+          "trailer",
+          "motor",
+          "motor",
+          "driving-trailer"
+        ],
+        "evidence": "wiki-only",
+        "source": {
+          "url": "https://Www.wikipedia.org/wiki/Sydney_Trains_B_set",
+          "title": "Sydney Trains A & B sets",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        }
+      },
+      "features": [
+        "Portable boarding ramp",
+        "Wheelchair accessible entrances",
+        "Symbol on accessible entrances",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area",
+        "Allocated wheelchair spaces",
+        "Priority seating",
+        "Electronic information screens",
+        "Audio information announcements",
+        "Hearing induction loop (with T-switch)",
+        "Emergency Help point",
+        "Colour contrasted yellow doors",
+        "Announcements when doors close",
+        "Warning tone when doors close",
+        "Air conditioning"
+      ],
+      "keys": [
+        {
+          "kind": "trip-id-set-type",
+          "value": "A",
+          "source": {
+            "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_4_open%20data.pdf",
+            "title": "Real Time Train Technical Document v3.4 (open data), train set types",
+            "publisher": "Transport for NSW",
+            "read": "2026-12-07"
+          },
+          "confirmedInFeed": true
+        }
+      ],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/waratah-trains",
+          "title": "Waratah trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-09-25"
+        },
+        {
+          "url": "https://Www.wikipedia.org/wiki/Sydney_Trains_B_set",
+          "title": "Sydney Trains A & B sets",
+          "publisher": "Wikipedia",
+          "read": "2026-12-07"
+        },
+        {
+          "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_4_open%20data.pdf",
+          "title": "Real Time Train Technical Document v3.4 (open data), train set types",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole. A feature missing from the TfNSW list is unknown, not absent. The page lists no toilet, quiet-carriage or luggage information, so none is recorded.",
+        "Car order D-N-N-T-T-N-N-D is from Wikipedia only (wiki only); TfNSW publishes no order. The letters are mapped to the TfNSW car names by the fleet counts: 78 eight-car sets would need 156 driving, 312 motor and 156 trailer cars, which are the TfNSW page's figures for the whole Waratah fleet (the page's 158 driving cars include two prototype or spare cars). The mapping is an inference from those counts, not stated by either page.",
+        "The order says nothing about which end is the front in the direction of travel (spec 4.2).",
+        "The trip-id set type letter A comes from a search excerpt of the Real Time Train Technical Document v3.4; the full table was not read and the letter is not yet seen in a live feed.",
+        "Set type letter A seen in the live vehicle descriptor (VehicleDescriptor 1007 vehicle_model) on a Central to Rhodes run, 7 Dec 2026 (check-vehicles)."
+      ]
+    },
+    {
+      "id": "waratah-b-series-2",
+      "name": "Waratah Series 2 (B set)",
+      "operator": "Sydney Trains",
+      "builder": "Changchun Railway Vehicles",
+      "introduced": "2018",
+      "carTypes": [
+        {
+          "id": "driving-trailer",
+          "name": "Trailer driving carriage",
+          "cab": true,
+          "seats": 101,
+          "fleetCount": "158 (Series 2: 48 at project completion)",
+          "weightTonnes": 51,
+          "lengthMm": 20000,
+          "widthMm": 3035,
+          "heightMm": 4410
+        },
+        {
+          "id": "motor",
+          "name": "Motor carriage",
+          "cab": false,
+          "seats": 118,
+          "fleetCount": "312 (Series 2: 96 at project completion)",
+          "weightTonnes": 51,
+          "lengthMm": 19393,
+          "widthMm": 3035,
+          "heightMm": 4410
+        },
+        {
+          "id": "trailer",
+          "name": "Trailer carriage",
+          "cab": false,
+          "seats": 110,
+          "fleetCount": "156 (Series 2: 96 at project completion)",
+          "weightTonnes": 48,
+          "lengthMm": 19482,
+          "widthMm": 3035,
+          "heightMm": 4410
+        }
+      ],
+      "features": [
+        "Portable boarding ramp",
+        "Wheelchair accessible entrances",
+        "Symbol on accessible entrances",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area",
+        "Allocated wheelchair spaces",
+        "Priority seating",
+        "Electronic information screens",
+        "Audio information announcements",
+        "Hearing induction loop (with T-switch)",
+        "Emergency Help point",
+        "Colour contrasted yellow doors",
+        "Announcements when doors close",
+        "Warning tone when doors close",
+        "Air conditioning"
+      ],
+      "keys": [
+        {
+          "kind": "trip-id-set-type",
+          "value": "B",
+          "source": {
+            "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_4_open%20data.pdf",
+            "title": "Real Time Train Technical Document v3.4 (open data), train set types",
+            "publisher": "Transport for NSW",
+            "read": "2026-12-07"
+          },
+          "confirmedInFeed": false
+        }
+      ],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/waratah-trains",
+          "title": "Waratah trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-09-25"
+        },
+        {
+          "url": "https://opendata.transport.nsw.gov.au/sites/default/files/Real%20Time%20Train%20Technical%20Document%20v3_4_open%20data.pdf",
+          "title": "Real Time Train Technical Document v3.4 (open data), train set types",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole. A feature missing from the TfNSW list is unknown, not absent. The page lists no toilet, quiet-carriage or luggage information, so none is recorded.",
+        "Same TfNSW page as the A set; the page gives one table for both and bracketed Series 2 counts.",
+        "No car order is recorded. TfNSW's Series 2 counts (48 driving, 96 motor, 96 trailer) are inconsistent with 24 eight-car sets on the trailer figure (24 sets would have 48 trailers); the third-party car number list (car-numbers.json) has 48 driving, 96 motor and 48 trailer blocks, which fits 24 sets. The A set order is still not assumed to apply.",
+        "The set type letter B is from a search excerpt of the Real Time Train Technical Document v3.4 and is not yet seen in a live feed."
+      ]
+    },
+    {
+      "id": "millennium",
+      "name": "Millennium (M set)",
+      "operator": "Sydney Trains",
+      "builder": "EDI Rail",
+      "introduced": "2002-2005",
+      "carTypes": [
+        {
+          "id": "control-trailer",
+          "name": "Control trailer carriage",
+          "cab": true,
+          "seats": 101,
+          "fleetCount": 71,
+          "weightTonnes": 49.5,
+          "lengthMm": 20532,
+          "widthMm": 3030,
+          "heightMm": 4381
+        },
+        {
+          "id": "non-control-motor",
+          "name": "Non-control motor carriage",
+          "cab": false,
+          "seats": 122,
+          "fleetCount": 70,
+          "weightTonnes": 54,
+          "lengthMm": 20243,
+          "widthMm": 3030,
+          "heightMm": 4381
+        }
+      ],
+      "features": [
+        "Wheelchair accessible entrances",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area",
+        "Allocated wheelchair spaces",
+        "Priority seating",
+        "Electronic information screens",
+        "Audio information announcements",
+        "Hearing induction loop (with T-switch)",
+        "Emergency Help Point",
+        "Colour contrasted yellow doors",
+        "Announcement when doors close",
+        "Warning tone when doors close",
+        "Air-conditioning"
+      ],
+      "keys": [
+        {
+          "kind": "trip-id-set-type",
+          "value": "M",
+          "source": {
+            "url": "https://github.com/SamLeatherdale/sydneytrainscarlookup",
+            "title": "sydneytrainscarlookup, src/data/data_sets.csv (set letters per class)",
+            "publisher": "Other",
+            "read": "2026-12-07",
+            "licenseNote": "No LICENSE file in the repository; the owner says the author uses a no-restriction licence (unconfirmed which). Used as a cited fact."
+          },
+          "confirmedInFeed": true
+        }
+      ],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/millennium-trains",
+          "title": "Millennium trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-07-14"
+        },
+        {
+          "url": "https://www.industry.gov.au/publications/national-rolling-stock-procurement-pipeline/passenger-rolling-stock-projections",
+          "title": "Passenger rolling stock projections",
+          "publisher": "Other",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole. A feature missing from the TfNSW list is unknown, not absent. The page lists no toilet, quiet-carriage or luggage information, so none is recorded.",
+        "No car order recorded: no source read gives one.",
+        "TfNSW's page counts 71 and 70 cars (141); the Department of Infrastructure table lists 35 sets and 140 cars for the M sets. Counts differ by one; the TfNSW page is the one cited for the figures.",
+        "No trip-id set type letter is recorded: the part of the technical document read does not name one for this class.",
+        "Set type letter M comes from the third-party set list and was seen in the live feed (Leppington to Schofields run, 7 Dec 2026). The TfNSW technical document excerpts did not include M."
+      ]
+    },
+    {
+      "id": "tangara",
+      "name": "Tangara (T set)",
+      "operator": "Sydney Trains",
+      "builder": "Goninan",
+      "introduced": "1988-1995",
+      "carTypes": [
+        {
+          "id": "control-motor",
+          "name": "Control motor carriage",
+          "cab": true,
+          "seats": 98,
+          "fleetCount": 225,
+          "weightTonnes": 42,
+          "lengthMm": 20320,
+          "widthMm": 3000,
+          "heightMm": 4413
+        },
+        {
+          "id": "motor",
+          "name": "Motor carriage",
+          "cab": false,
+          "seats": 112,
+          "fleetCount": 222,
+          "weightTonnes": 50,
+          "lengthMm": 20220,
+          "widthMm": 3000,
+          "heightMm": 4413
+        }
+      ],
+      "features": [
+        "Wheelchair accessible entrances",
+        "Wheelchair space in the end of the carriage",
+        "Wheelchair access to seating area",
+        "Priority seating",
+        "Audio information announcements",
+        "Emergency Help Point",
+        "Colour contrasted yellow doors",
+        "Announcements when doors close",
+        "Warning tone when doors close",
+        "Air conditioning"
+      ],
+      "keys": [
+        {
+          "kind": "trip-id-set-type",
+          "value": "T",
+          "source": {
+            "url": "https://github.com/SamLeatherdale/sydneytrainscarlookup",
+            "title": "sydneytrainscarlookup, src/data/data_sets.csv (set letters per class)",
+            "publisher": "Other",
+            "read": "2026-12-07",
+            "licenseNote": "No LICENSE file in the repository; the owner says the author uses a no-restriction licence (unconfirmed which). Used as a cited fact."
+          },
+          "confirmedInFeed": true
+        },
+        {
+          "kind": "trip-id-set-type",
+          "value": "G",
+          "source": {
+            "url": "https://github.com/SamLeatherdale/sydneytrainscarlookup",
+            "title": "sydneytrainscarlookup, src/data/data_sets.csv (set letters per class)",
+            "publisher": "Other",
+            "read": "2026-12-07",
+            "licenseNote": "No LICENSE file in the repository; the owner says the author uses a no-restriction licence (unconfirmed which). Used as a cited fact."
+          },
+          "confirmedInFeed": false
+        }
+      ],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/tangara-trains",
+          "title": "Tangara trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-09-11"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole. A feature missing from the TfNSW list is unknown, not absent. The page lists no toilet, quiet-carriage or luggage information, so none is recorded.",
+        "No car order recorded: no source read gives one.",
+        "No trip-id set type letter is recorded.",
+        "Set type letter T comes from the third-party set list and was seen in the live feed (Richmond to Central run, 7 Dec 2026). G is listed there as a Tangara variant (converted to T from 2009); not seen in the feed."
+      ]
+    },
+    {
+      "id": "k-set",
+      "name": "K-set",
+      "operator": "Sydney Trains",
+      "builder": "Goninan",
+      "introduced": "1981-1985",
+      "carTypes": [
+        {
+          "id": "control-motor",
+          "name": "Control motor carriage",
+          "cab": true,
+          "seats": 106,
+          "fleetCount": 80,
+          "weightTonnes": 47,
+          "lengthMm": 20385,
+          "widthMm": 3036,
+          "heightMm": 4368
+        },
+        {
+          "id": "trailer",
+          "name": "Trailer carriage",
+          "cab": false,
+          "seats": 118,
+          "fleetCount": 80,
+          "weightTonnes": 47,
+          "lengthMm": 20385,
+          "widthMm": 3036,
+          "heightMm": 4368
+        }
+      ],
+      "features": [
+        "Wheelchair accessible entrances (width 82cm)",
+        "Symbol on accessible entrances (some)",
+        "Wheelchair space in end of carriage",
+        "Wheelchair access to seating area",
+        "Allocated wheelchair spaces (some)",
+        "Priority seating (some)",
+        "Audio information announcements",
+        "Colour contrasted yellow doors",
+        "Announcements when door close",
+        "Warning tone when doors close (some)",
+        "Air conditioning"
+      ],
+      "keys": [
+        {
+          "kind": "trip-id-set-type",
+          "value": "K",
+          "source": {
+            "url": "https://github.com/SamLeatherdale/sydneytrainscarlookup",
+            "title": "sydneytrainscarlookup, src/data/data_sets.csv (set letters per class)",
+            "publisher": "Other",
+            "read": "2026-12-07",
+            "licenseNote": "No LICENSE file in the repository; the owner says the author uses a no-restriction licence (unconfirmed which). Used as a cited fact."
+          },
+          "confirmedInFeed": false
+        }
+      ],
+      "evidence": "official",
+      "sources": [
+        {
+          "url": "https://transportnsw.info/travel-info/ways-to-get-around/train/fleet-facilities/k-set-trains",
+          "title": "K-set trains | transportnsw.info",
+          "publisher": "Transport for NSW",
+          "read": "2026-12-07",
+          "pageModified": "2020-09-11"
+        },
+        {
+          "url": "https://www.industry.gov.au/publications/national-rolling-stock-procurement-pipeline/passenger-rolling-stock-projections",
+          "title": "Passenger rolling stock projections",
+          "publisher": "Other",
+          "read": "2026-12-07"
+        }
+      ],
+      "notes": [
+        "Facilities are listed for the class as a whole. A feature missing from the TfNSW list is unknown, not absent. The page lists no toilet, quiet-carriage or luggage information, so none is recorded.",
+        "No car order recorded: no source read gives one.",
+        "Several features are marked (some) by TfNSW: they hold for some cars or sets only, and which ones is not stated.",
+        "No trip-id set type letter is recorded.",
+        "Set type letter K comes from the third-party set list; not yet seen in the live feed."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@transit/engine",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Platform-independent journey planning engine (RAPTOR, walking estimates, service calendars)",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
+}

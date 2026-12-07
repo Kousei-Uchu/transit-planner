@@ -1,0 +1,14 @@
+{
+  "name": "@transit/app-core",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Pure TypeScript shared by the web and iPhone apps: place search, formatting, address and walking lookups",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@transit/engine": "*",
+    "@transit/realtime": "*",
+    "@transit/vehicles": "*"
+  }
+}

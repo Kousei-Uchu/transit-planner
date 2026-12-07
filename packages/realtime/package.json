@@ -1,0 +1,10 @@
+{
+  "name": "@transit/realtime",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Live delay protocol shared by the proxy and the apps: feed catalogue, request and response types, and applying delays to planned journeys. Pure TypeScript, no protobuf.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": { "@transit/engine": "*" }
+}
