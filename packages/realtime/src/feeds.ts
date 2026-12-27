@@ -42,3 +42,9 @@ export function stripFeedPrefix(id: string): string {
   const i = id.indexOf(':');
   return i >= 0 ? id.slice(i + 1) : id;
 }
+
+/**
+ * The service alerts feed (every mode in one file). The proxy downloads it for the web app; the iPhone app downloads it itself
+ * with the owner's key (v72). Path from docs/tfnsw-data-sources.md section 5; the owner's real-data run on 7 Dec decoded it as protobuf, 283 alerts (STATUS.md, v33).
+ */
+export const ALERTS_FEED = { id: 'alerts', path: '/v2/gtfs/alerts/all' } as const;

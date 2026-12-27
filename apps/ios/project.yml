@@ -1,0 +1,115 @@
+# XcodeGen spec for the SwiftUI app (docs/ios-native-swiftui.md section 5.3). Generate the Xcode project with
+# scripts/prep.sh, which also copies the engine script, the timetable and the golden cases into place.
+name: TransitPlanner
+options:
+  bundleIdPrefix: local.transitplanner
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    # Set your own team in Xcode (Signing & Capabilities) to run on your iPhone; a free personal team works.
+    DEVELOPMENT_TEAM: ""
+targets:
+  TransitPlanner:
+    type: application
+    platform: iOS
+    sources:
+      - path: TransitPlanner
+        excludes: ["Resources", "Resources/**"]
+      - path: TransitPlanner/Resources
+        buildPhase: resources
+      # M18 step N2: the one file the app and the widget extension share.
+      - path: Shared
+    # XcodeGen embeds an app extension target in the app that depends on it.
+    dependencies:
+      - target: TransitPlannerLive
+    # Walking directions keep going with the screen off (v107): background location and audio (spoken prompts).
+    # v113: this has to be a real Info.plist entry. The INFOPLIST_KEY_UIBackgroundModes build setting cannot hold a list, so the v107 to v112
+    # builds ended up with UIBackgroundModes = [] (found by BackgroundModesTests). XcodeGen writes this file; Xcode merges the
+    # INFOPLIST_KEY_ settings below into it because GENERATE_INFOPLIST_FILE is on. It lives outside the sources folder on purpose.
+    info:
+      path: Generated/Info.plist
+      properties:
+        UIBackgroundModes:
+          - audio
+          - location
+        NSSupportsLiveActivities: true
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.transitplanner.app
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Transit Planner
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        # The app icon and the brand colour (v110): TransitPlanner/Assets.xcassets.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # Shown when following a journey asks for the position (v73). Proposed wording; change it if you like.
+        # v117: shown when "Find people from Contacts" is switched on in Settings. Proposed wording; change it if you like.
+        INFOPLIST_KEY_NSContactsUsageDescription: "Matches the names you type against your contacts, on this iPhone, so you can plan a trip to where someone lives."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Your position is used on this iPhone to follow your journey. It is not sent anywhere."
+        TARGETED_DEVICE_FAMILY: "1"
+  # The Dynamic Island and lock screen (M18 step N2). Its identifier must start with the app's.
+  TransitPlannerLive:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TransitPlannerLive
+      - path: Shared
+    info:
+      path: Generated/TransitPlannerLive-Info.plist
+      properties:
+        CFBundleDisplayName: Transit Planner
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.transitplanner.app.live
+        TARGETED_DEVICE_FAMILY: "1"
+  TransitPlannerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TransitPlannerTests
+      - path: Golden
+        buildPhase: resources
+    dependencies:
+      - target: TransitPlanner
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.transitplanner.tests
+        GENERATE_INFOPLIST_FILE: YES
+  # Screen tests (v110): the real app is driven like a person would, with screenshots and accessibility audits (apps/ios/TransitPlannerUITests).
+  TransitPlannerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TransitPlannerUITests
+    dependencies:
+      - target: TransitPlanner
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.transitplanner.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  TransitPlannerUI:
+    build:
+      targets:
+        TransitPlanner: all
+        TransitPlannerUITests: [test]
+    test:
+      targets: [TransitPlannerUITests]
+  TransitPlanner:
+    build:
+      targets:
+        TransitPlanner: all
+        TransitPlannerTests: [test]
+    test:
+      targets: [TransitPlannerTests]

@@ -3,7 +3,7 @@
 # Downloads OpenStreetMap walkable ways for Greater Sydney from the public Overpass API, in 0.1 degree tiles
 # (about 96 requests), into data/osm/tile-<south>_<west>.json. Tiles already on disk are skipped, so it can be re-run.
 #
-#   bash scripts/fetch-osm.sh              # whole Greater Sydney box (same as the timetable crop)
+#   bash scripts/fetch-osm.sh              # the Greater Sydney box (walking only; the timetable covers more since v124)
 #   BBOX="-33.95 151.15 -33.80 151.30" bash scripts/fetch-osm.sh   # south west north east, for a quick small test
 #
 # Be polite: one request at a time with a pause. Expect 10 to 40 minutes. Data (c) OpenStreetMap contributors, ODbL.

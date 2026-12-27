@@ -117,3 +117,10 @@ With a key: `TFNSW_API_KEY=… npm run proxy`.
 - Parramatta and Newcastle light rail, Manly Fast Ferry and regional feeds beyond NSW TrainLink and regional buses are not in the feed list (paths unverified).
 - Per-instance cache (see above). Service alerts are separate (`docs/service-alerts.md`). No vehicle positions or occupancy.
 - Early running (negative delay) is shown as early; the apps do not hold the vehicle to its timetable departure.
+
+## On the iPhone (v71)
+
+The SwiftUI app does not use the proxy. With the owner's own key (Settings, kept in the Keychain) it downloads the realtime protobuf feeds directly from `api.transport.nsw.gov.au`, hands the bytes to the engine (`loadLiveFeed`), and the same `packages/realtime` code works out delays (`liveSummaries`). The decoder is `packages/realtime/src/decode.ts`, a dependency-free reader for the trip-update fields, checked in `apps/proxy/test/decode-lite.test.ts` against the proxy's protobufjs decoder on the same fixture. Not yet run against the real feeds from a phone: see "SwiftUI live delays" in `scripts/pending-tests.sh`. Re-planning is not on the iPhone yet.
+
+**Service alerts on the iPhone (v72).** The phone also downloads the alerts feed (`ALERTS_FEED` in `packages/realtime/src/feeds.ts`, the same path the proxy uses), at most every 5 minutes, and hands it to `loadAlertsFeed`. `decodeAlertsLite` (`packages/realtime/src/decode-alerts.ts`) gives the same alerts as the proxy's decoder on the same fixture (`apps/proxy/test/decode-alerts-lite.test.ts`). Matching to journeys is the web app's `alertsForJourney`, run inside the engine. Unlike the proxy, the phone does not cut the list to the next 48 hours or to 300 alerts; matching already ignores alerts that are not active while a leg runs. Not yet run against the real feed: see "SwiftUI service alerts" in `scripts/pending-tests.sh`.
+

@@ -1,0 +1,2603 @@
+[
+ {
+  "name": "info",
+  "method": "info",
+  "args": {},
+  "reply": {
+   "ok": true,
+   "result": {
+    "interfaceVersion": 1,
+    "loaded": true,
+    "generatedAt": "2026-12-08T00:00:00Z",
+    "stops": 4,
+    "patterns": 2,
+    "loadMs": 0
+   }
+  }
+ },
+ {
+  "name": "search by prefix",
+  "method": "searchPlaces",
+  "args": {
+   "query": "gam"
+  },
+  "reply": {
+   "ok": true,
+   "result": [
+    {
+     "name": "Gamma Station",
+     "lat": -33.8,
+     "lon": 151.02162,
+     "modes": [
+      "rail"
+     ],
+     "stopCount": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "search, no match",
+  "method": "searchPlaces",
+  "args": {
+   "query": "zzz"
+  },
+  "reply": {
+   "ok": true,
+   "result": []
+  }
+ },
+ {
+  "name": "plan, train",
+  "method": "plan",
+  "args": {
+   "origin": {
+    "lat": -33.8004,
+    "lon": 151,
+    "name": "Place 0"
+   },
+   "destination": {
+    "lat": -33.8004,
+    "lon": 151.03243061241957,
+    "name": "Place 3"
+   },
+   "date": "2026-12-08",
+   "departAt": 30600,
+   "maxDirectWalkM": 0
+  },
+  "reply": {
+   "ok": true,
+   "result": {
+    "journeys": [
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 31044,
+        "arriveSec": 31200,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-4",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "departSec": 31200,
+        "arriveSec": 31920,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         },
+         {
+          "name": "Gamma Station",
+          "lat": -33.8,
+          "lon": 151.02162,
+          "stopId": "P2"
+         },
+         {
+          "name": "Delta Wharf",
+          "lat": -33.8,
+          "lon": 151.032431,
+          "stopId": "P3"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "to": {
+         "name": "Place 3",
+         "lat": -33.8004,
+         "lon": 151.03243061241957
+        },
+        "departSec": 31920,
+        "arriveSec": 32076,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 31044,
+      "arriveSec": 32076,
+      "durationSec": 1032,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 32044,
+       "expectedSec": 32076,
+       "conservativeSec": 32170
+      },
+      "status": "scheduled"
+     },
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 31644,
+        "arriveSec": 31800,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-5",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "departSec": 31800,
+        "arriveSec": 32520,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         },
+         {
+          "name": "Gamma Station",
+          "lat": -33.8,
+          "lon": 151.02162,
+          "stopId": "P2"
+         },
+         {
+          "name": "Delta Wharf",
+          "lat": -33.8,
+          "lon": 151.032431,
+          "stopId": "P3"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "to": {
+         "name": "Place 3",
+         "lat": -33.8004,
+         "lon": 151.03243061241957
+        },
+        "departSec": 32520,
+        "arriveSec": 32676,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 31644,
+      "arriveSec": 32676,
+      "durationSec": 1032,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 32644,
+       "expectedSec": 32676,
+       "conservativeSec": 32770
+      },
+      "status": "scheduled"
+     },
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 32244,
+        "arriveSec": 32400,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-6",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "departSec": 32400,
+        "arriveSec": 33120,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         },
+         {
+          "name": "Gamma Station",
+          "lat": -33.8,
+          "lon": 151.02162,
+          "stopId": "P2"
+         },
+         {
+          "name": "Delta Wharf",
+          "lat": -33.8,
+          "lon": 151.032431,
+          "stopId": "P3"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "to": {
+         "name": "Place 3",
+         "lat": -33.8004,
+         "lon": 151.03243061241957
+        },
+        "departSec": 33120,
+        "arriveSec": 33276,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 32244,
+      "arriveSec": 33276,
+      "durationSec": 1032,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 33244,
+       "expectedSec": 33276,
+       "conservativeSec": 33370
+      },
+      "status": "scheduled"
+     },
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 32844,
+        "arriveSec": 33000,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-7",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "departSec": 33000,
+        "arriveSec": 33720,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         },
+         {
+          "name": "Gamma Station",
+          "lat": -33.8,
+          "lon": 151.02162,
+          "stopId": "P2"
+         },
+         {
+          "name": "Delta Wharf",
+          "lat": -33.8,
+          "lon": 151.032431,
+          "stopId": "P3"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "to": {
+         "name": "Place 3",
+         "lat": -33.8004,
+         "lon": 151.03243061241957
+        },
+        "departSec": 33720,
+        "arriveSec": 33876,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 32844,
+      "arriveSec": 33876,
+      "durationSec": 1032,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 33844,
+       "expectedSec": 33876,
+       "conservativeSec": 33970
+      },
+      "status": "scheduled"
+     },
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 33444,
+        "arriveSec": 33600,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-8",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "departSec": 33600,
+        "arriveSec": 34320,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         },
+         {
+          "name": "Gamma Station",
+          "lat": -33.8,
+          "lon": 151.02162,
+          "stopId": "P2"
+         },
+         {
+          "name": "Delta Wharf",
+          "lat": -33.8,
+          "lon": 151.032431,
+          "stopId": "P3"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Delta Wharf",
+         "lat": -33.8,
+         "lon": 151.032431,
+         "stopId": "P3"
+        },
+        "to": {
+         "name": "Place 3",
+         "lat": -33.8004,
+         "lon": 151.03243061241957
+        },
+        "departSec": 34320,
+        "arriveSec": 34476,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 33444,
+      "arriveSec": 34476,
+      "durationSec": 1032,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 34444,
+       "expectedSec": 34476,
+       "conservativeSec": 34570
+      },
+      "status": "scheduled"
+     }
+    ],
+    "fares": [
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     },
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     },
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     },
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     },
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     }
+    ],
+    "ms": 0
+   }
+  }
+ },
+ {
+  "name": "plan, walk or train",
+  "method": "plan",
+  "args": {
+   "origin": {
+    "lat": -33.8004,
+    "lon": 151,
+    "name": "Place 0"
+   },
+   "destination": {
+    "lat": -33.8004,
+    "lon": 151.01081020413986,
+    "name": "Place 1"
+   },
+   "date": "2026-12-08",
+   "departAt": 32520
+  },
+  "reply": {
+   "ok": true,
+   "result": {
+    "journeys": [
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 32844,
+        "arriveSec": 33000,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-7",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "departSec": 33000,
+        "arriveSec": 33240,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "to": {
+         "name": "Place 1",
+         "lat": -33.8004,
+         "lon": 151.01081020413986
+        },
+        "departSec": 33240,
+        "arriveSec": 33396,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 32844,
+      "arriveSec": 33396,
+      "durationSec": 552,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 33364,
+       "expectedSec": 33396,
+       "conservativeSec": 33490
+      },
+      "status": "scheduled"
+     },
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Place 1",
+         "lat": -33.8004,
+         "lon": 151.01081020413986
+        },
+        "departSec": 32520,
+        "arriveSec": 33869,
+        "distanceM": 1299,
+        "estimate": {
+         "distanceM": 1299,
+         "optimisticSec": 1214,
+         "expectedSec": 1349,
+         "conservativeSec": 1754,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 32520,
+      "arriveSec": 33869,
+      "durationSec": 1349,
+      "transfers": 0,
+      "walkSec": 1349,
+      "walkM": 1299,
+      "arrivalRange": {
+       "optimisticSec": 33734,
+       "expectedSec": 33869,
+       "conservativeSec": 34274
+      },
+      "status": "predicted"
+     },
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 33444,
+        "arriveSec": 33600,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-8",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "departSec": 33600,
+        "arriveSec": 33840,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "to": {
+         "name": "Place 1",
+         "lat": -33.8004,
+         "lon": 151.01081020413986
+        },
+        "departSec": 33840,
+        "arriveSec": 33996,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 33444,
+      "arriveSec": 33996,
+      "durationSec": 552,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 33964,
+       "expectedSec": 33996,
+       "conservativeSec": 34090
+      },
+      "status": "scheduled"
+     },
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 34044,
+        "arriveSec": 34200,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-9",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "departSec": 34200,
+        "arriveSec": 34440,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "to": {
+         "name": "Place 1",
+         "lat": -33.8004,
+         "lon": 151.01081020413986
+        },
+        "departSec": 34440,
+        "arriveSec": 34596,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 34044,
+      "arriveSec": 34596,
+      "durationSec": 552,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 34564,
+       "expectedSec": 34596,
+       "conservativeSec": 34690
+      },
+      "status": "scheduled"
+     },
+     {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 34644,
+        "arriveSec": 34800,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "F-10",
+        "patternIndex": 0,
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "departSec": 34800,
+        "arriveSec": 35040,
+        "stops": [
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         },
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "to": {
+         "name": "Place 1",
+         "lat": -33.8004,
+         "lon": 151.01081020413986
+        },
+        "departSec": 35040,
+        "arriveSec": 35196,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 34644,
+      "arriveSec": 35196,
+      "durationSec": 552,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 35164,
+       "expectedSec": 35196,
+       "conservativeSec": 35290
+      },
+      "status": "scheduled"
+     }
+    ],
+    "fares": [
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     },
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 0,
+      "expectedCents": 0,
+      "highCents": 0,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 0,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 0,
+      "parts": [],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently."
+      ],
+      "display": "$0.00"
+     },
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     },
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     },
+     {
+      "estimate": true,
+      "tableId": "nsw-opal-2025-07-14",
+      "passenger": "adult",
+      "lowCents": 433,
+      "expectedCents": 433,
+      "highCents": 433,
+      "uncertain": false,
+      "airportFeeCents": 0,
+      "rawCents": 433,
+      "capped": false,
+      "dailyCapCents": 1930,
+      "weeklyCapCents": 5000,
+      "weeklyCapped": false,
+      "journeys": 1,
+      "parts": [
+       {
+        "group": "rail",
+        "band": 0,
+        "period": "peak",
+        "baseCents": 433,
+        "transferDiscountCents": 0,
+        "chargedCents": 433,
+        "journey": 0
+       }
+      ],
+      "complete": true,
+      "notes": [
+       "Estimate only. Opal may charge differently.",
+       "Some train distances are estimated because a station was not found in the Opal distance table."
+      ],
+      "display": "$4.33"
+     }
+    ],
+    "ms": 0
+   }
+  }
+ },
+ {
+  "name": "plan, no service at night",
+  "method": "plan",
+  "args": {
+   "origin": {
+    "lat": -33.8004,
+    "lon": 151,
+    "name": "Place 0"
+   },
+   "destination": {
+    "lat": -33.8004,
+    "lon": 151.03243061241957,
+    "name": "Place 3"
+   },
+   "date": "2026-12-08",
+   "departAt": 85800,
+   "maxDirectWalkM": 0
+  },
+  "reply": {
+   "ok": true,
+   "result": {
+    "journeys": [],
+    "fares": [],
+    "ms": 0
+   }
+  }
+ },
+ {
+  "name": "multi-stop, fixed, back home",
+  "method": "planMultiStop",
+  "args": {
+   "origin": {
+    "lat": -33.8004,
+    "lon": 151,
+    "name": "Place 0"
+   },
+   "date": "2026-12-08",
+   "departAt": 30600,
+   "stops": [
+    {
+     "lat": -33.8004,
+     "lon": 151.03243061241957,
+     "name": "Place 3",
+     "dwellSec": 600
+    },
+    {
+     "lat": -33.8004,
+     "lon": 151.01081020413986,
+     "name": "Place 1",
+     "dwellSec": 300
+    }
+   ],
+   "end": "origin"
+  },
+  "reply": {
+   "ok": true,
+   "result": {
+    "ok": true,
+    "method": "fixed",
+    "searches": 3,
+    "budgetExhausted": false,
+    "plan": {
+     "order": [
+      0,
+      1
+     ],
+     "visits": [
+      {
+       "stopIndex": 0,
+       "stop": {
+        "lat": -33.8004,
+        "lon": 151.03243061241957,
+        "name": "Place 3",
+        "dwellSec": 600
+       },
+       "journey": {
+        "legs": [
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Place 0",
+           "lat": -33.8004,
+           "lon": 151
+          },
+          "to": {
+           "name": "Alpha Station",
+           "lat": -33.8,
+           "lon": 151,
+           "stopId": "P0"
+          },
+          "departSec": 31044,
+          "arriveSec": 31200,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         },
+         {
+          "kind": "transit",
+          "routeId": "R",
+          "routeShortName": "L1",
+          "mode": "rail",
+          "tripId": "F-4",
+          "patternIndex": 0,
+          "from": {
+           "name": "Alpha Station",
+           "lat": -33.8,
+           "lon": 151,
+           "stopId": "P0"
+          },
+          "to": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "departSec": 31200,
+          "arriveSec": 31920,
+          "stops": [
+           {
+            "name": "Alpha Station",
+            "lat": -33.8,
+            "lon": 151,
+            "stopId": "P0"
+           },
+           {
+            "name": "Beta Station",
+            "lat": -33.8,
+            "lon": 151.01081,
+            "stopId": "P1"
+           },
+           {
+            "name": "Gamma Station",
+            "lat": -33.8,
+            "lon": 151.02162,
+            "stopId": "P2"
+           },
+           {
+            "name": "Delta Wharf",
+            "lat": -33.8,
+            "lon": 151.032431,
+            "stopId": "P3"
+           }
+          ],
+          "status": "scheduled"
+         },
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "to": {
+           "name": "Place 3",
+           "lat": -33.8004,
+           "lon": 151.03243061241957
+          },
+          "departSec": 31920,
+          "arriveSec": 32076,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         }
+        ],
+        "departSec": 31044,
+        "arriveSec": 32076,
+        "durationSec": 1032,
+        "transfers": 0,
+        "walkSec": 312,
+        "walkM": 116,
+        "arrivalRange": {
+         "optimisticSec": 32044,
+         "expectedSec": 32076,
+         "conservativeSec": 32170
+        },
+        "status": "scheduled"
+       },
+       "searchDate": "2026-12-08",
+       "arriveSec": 32076,
+       "waitSec": 0,
+       "dwellSec": 600,
+       "departSec": 32676
+      },
+      {
+       "stopIndex": 1,
+       "stop": {
+        "lat": -33.8004,
+        "lon": 151.01081020413986,
+        "name": "Place 1",
+        "dwellSec": 300
+       },
+       "journey": {
+        "legs": [
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Place 3",
+           "lat": -33.8004,
+           "lon": 151.03243061241957
+          },
+          "to": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "departSec": 32844,
+          "arriveSec": 33000,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         },
+         {
+          "kind": "transit",
+          "routeId": "R",
+          "routeShortName": "L1",
+          "mode": "rail",
+          "tripId": "B-7",
+          "patternIndex": 1,
+          "from": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "to": {
+           "name": "Beta Station",
+           "lat": -33.8,
+           "lon": 151.01081,
+           "stopId": "P1"
+          },
+          "departSec": 33000,
+          "arriveSec": 33480,
+          "stops": [
+           {
+            "name": "Delta Wharf",
+            "lat": -33.8,
+            "lon": 151.032431,
+            "stopId": "P3"
+           },
+           {
+            "name": "Gamma Station",
+            "lat": -33.8,
+            "lon": 151.02162,
+            "stopId": "P2"
+           },
+           {
+            "name": "Beta Station",
+            "lat": -33.8,
+            "lon": 151.01081,
+            "stopId": "P1"
+           }
+          ],
+          "status": "scheduled"
+         },
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Beta Station",
+           "lat": -33.8,
+           "lon": 151.01081,
+           "stopId": "P1"
+          },
+          "to": {
+           "name": "Place 1",
+           "lat": -33.8004,
+           "lon": 151.01081020413986
+          },
+          "departSec": 33480,
+          "arriveSec": 33636,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         }
+        ],
+        "departSec": 32844,
+        "arriveSec": 33636,
+        "durationSec": 792,
+        "transfers": 0,
+        "walkSec": 312,
+        "walkM": 116,
+        "arrivalRange": {
+         "optimisticSec": 33604,
+         "expectedSec": 33636,
+         "conservativeSec": 33730
+        },
+        "status": "scheduled"
+       },
+       "searchDate": "2026-12-08",
+       "arriveSec": 33636,
+       "waitSec": 0,
+       "dwellSec": 300,
+       "departSec": 33936
+      }
+     ],
+     "startSec": 30600,
+     "finishSec": 35076,
+     "durationSec": 4476,
+     "endJourney": {
+      "legs": [
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Place 1",
+         "lat": -33.8004,
+         "lon": 151.01081020413986
+        },
+        "to": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "departSec": 34524,
+        "arriveSec": 34680,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       },
+       {
+        "kind": "transit",
+        "routeId": "R",
+        "routeShortName": "L1",
+        "mode": "rail",
+        "tripId": "B-9",
+        "patternIndex": 1,
+        "from": {
+         "name": "Beta Station",
+         "lat": -33.8,
+         "lon": 151.01081,
+         "stopId": "P1"
+        },
+        "to": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "departSec": 34680,
+        "arriveSec": 34920,
+        "stops": [
+         {
+          "name": "Beta Station",
+          "lat": -33.8,
+          "lon": 151.01081,
+          "stopId": "P1"
+         },
+         {
+          "name": "Alpha Station",
+          "lat": -33.8,
+          "lon": 151,
+          "stopId": "P0"
+         }
+        ],
+        "status": "scheduled"
+       },
+       {
+        "kind": "walk",
+        "from": {
+         "name": "Alpha Station",
+         "lat": -33.8,
+         "lon": 151,
+         "stopId": "P0"
+        },
+        "to": {
+         "name": "Place 0",
+         "lat": -33.8004,
+         "lon": 151
+        },
+        "departSec": 34920,
+        "arriveSec": 35076,
+        "distanceM": 58,
+        "estimate": {
+         "distanceM": 58,
+         "optimisticSec": 140,
+         "expectedSec": 156,
+         "conservativeSec": 203,
+         "confidence": 0.3
+        },
+        "status": "predicted"
+       }
+      ],
+      "departSec": 34524,
+      "arriveSec": 35076,
+      "durationSec": 552,
+      "transfers": 0,
+      "walkSec": 312,
+      "walkM": 116,
+      "arrivalRange": {
+       "optimisticSec": 35044,
+       "expectedSec": 35076,
+       "conservativeSec": 35170
+      },
+      "status": "scheduled"
+     }
+    },
+    "ms": 0
+   }
+  }
+ },
+ {
+  "name": "multi-stop, free",
+  "method": "planMultiStop",
+  "args": {
+   "origin": {
+    "lat": -33.8004,
+    "lon": 151,
+    "name": "Place 0"
+   },
+   "date": "2026-12-08",
+   "departAt": 30600,
+   "order": "free",
+   "stops": [
+    {
+     "lat": -33.8004,
+     "lon": 151.03243061241957,
+     "name": "Place 3",
+     "dwellSec": 600
+    },
+    {
+     "lat": -33.8004,
+     "lon": 151.01081020413986,
+     "name": "Place 1",
+     "dwellSec": 300
+    }
+   ]
+  },
+  "reply": {
+   "ok": true,
+   "result": {
+    "ok": true,
+    "method": "exact",
+    "searches": 4,
+    "budgetExhausted": false,
+    "plan": {
+     "order": [
+      1,
+      0
+     ],
+     "visits": [
+      {
+       "stopIndex": 1,
+       "stop": {
+        "lat": -33.8004,
+        "lon": 151.01081020413986,
+        "name": "Place 1",
+        "dwellSec": 300
+       },
+       "journey": {
+        "legs": [
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Place 0",
+           "lat": -33.8004,
+           "lon": 151
+          },
+          "to": {
+           "name": "Alpha Station",
+           "lat": -33.8,
+           "lon": 151,
+           "stopId": "P0"
+          },
+          "departSec": 31044,
+          "arriveSec": 31200,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         },
+         {
+          "kind": "transit",
+          "routeId": "R",
+          "routeShortName": "L1",
+          "mode": "rail",
+          "tripId": "F-4",
+          "patternIndex": 0,
+          "from": {
+           "name": "Alpha Station",
+           "lat": -33.8,
+           "lon": 151,
+           "stopId": "P0"
+          },
+          "to": {
+           "name": "Beta Station",
+           "lat": -33.8,
+           "lon": 151.01081,
+           "stopId": "P1"
+          },
+          "departSec": 31200,
+          "arriveSec": 31440,
+          "stops": [
+           {
+            "name": "Alpha Station",
+            "lat": -33.8,
+            "lon": 151,
+            "stopId": "P0"
+           },
+           {
+            "name": "Beta Station",
+            "lat": -33.8,
+            "lon": 151.01081,
+            "stopId": "P1"
+           }
+          ],
+          "status": "scheduled"
+         },
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Beta Station",
+           "lat": -33.8,
+           "lon": 151.01081,
+           "stopId": "P1"
+          },
+          "to": {
+           "name": "Place 1",
+           "lat": -33.8004,
+           "lon": 151.01081020413986
+          },
+          "departSec": 31440,
+          "arriveSec": 31596,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         }
+        ],
+        "departSec": 31044,
+        "arriveSec": 31596,
+        "durationSec": 552,
+        "transfers": 0,
+        "walkSec": 312,
+        "walkM": 116,
+        "arrivalRange": {
+         "optimisticSec": 31564,
+         "expectedSec": 31596,
+         "conservativeSec": 31690
+        },
+        "status": "scheduled"
+       },
+       "searchDate": "2026-12-08",
+       "arriveSec": 31596,
+       "waitSec": 0,
+       "dwellSec": 300,
+       "departSec": 31896
+      },
+      {
+       "stopIndex": 0,
+       "stop": {
+        "lat": -33.8004,
+        "lon": 151.03243061241957,
+        "name": "Place 3",
+        "dwellSec": 600
+       },
+       "journey": {
+        "legs": [
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Place 1",
+           "lat": -33.8004,
+           "lon": 151.01081020413986
+          },
+          "to": {
+           "name": "Beta Station",
+           "lat": -33.8,
+           "lon": 151.01081,
+           "stopId": "P1"
+          },
+          "departSec": 32484,
+          "arriveSec": 32640,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         },
+         {
+          "kind": "transit",
+          "routeId": "R",
+          "routeShortName": "L1",
+          "mode": "rail",
+          "tripId": "F-6",
+          "patternIndex": 0,
+          "from": {
+           "name": "Beta Station",
+           "lat": -33.8,
+           "lon": 151.01081,
+           "stopId": "P1"
+          },
+          "to": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "departSec": 32640,
+          "arriveSec": 33120,
+          "stops": [
+           {
+            "name": "Beta Station",
+            "lat": -33.8,
+            "lon": 151.01081,
+            "stopId": "P1"
+           },
+           {
+            "name": "Gamma Station",
+            "lat": -33.8,
+            "lon": 151.02162,
+            "stopId": "P2"
+           },
+           {
+            "name": "Delta Wharf",
+            "lat": -33.8,
+            "lon": 151.032431,
+            "stopId": "P3"
+           }
+          ],
+          "status": "scheduled"
+         },
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "to": {
+           "name": "Place 3",
+           "lat": -33.8004,
+           "lon": 151.03243061241957
+          },
+          "departSec": 33120,
+          "arriveSec": 33276,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         }
+        ],
+        "departSec": 32484,
+        "arriveSec": 33276,
+        "durationSec": 792,
+        "transfers": 0,
+        "walkSec": 312,
+        "walkM": 116,
+        "arrivalRange": {
+         "optimisticSec": 33244,
+         "expectedSec": 33276,
+         "conservativeSec": 33370
+        },
+        "status": "scheduled"
+       },
+       "searchDate": "2026-12-08",
+       "arriveSec": 33276,
+       "waitSec": 0,
+       "dwellSec": 600,
+       "departSec": 33876
+      }
+     ],
+     "startSec": 30600,
+     "finishSec": 33876,
+     "durationSec": 3276
+    },
+    "given": {
+     "order": [
+      0,
+      1
+     ],
+     "visits": [
+      {
+       "stopIndex": 0,
+       "stop": {
+        "lat": -33.8004,
+        "lon": 151.03243061241957,
+        "name": "Place 3",
+        "dwellSec": 600
+       },
+       "journey": {
+        "legs": [
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Place 0",
+           "lat": -33.8004,
+           "lon": 151
+          },
+          "to": {
+           "name": "Alpha Station",
+           "lat": -33.8,
+           "lon": 151,
+           "stopId": "P0"
+          },
+          "departSec": 31044,
+          "arriveSec": 31200,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         },
+         {
+          "kind": "transit",
+          "routeId": "R",
+          "routeShortName": "L1",
+          "mode": "rail",
+          "tripId": "F-4",
+          "patternIndex": 0,
+          "from": {
+           "name": "Alpha Station",
+           "lat": -33.8,
+           "lon": 151,
+           "stopId": "P0"
+          },
+          "to": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "departSec": 31200,
+          "arriveSec": 31920,
+          "stops": [
+           {
+            "name": "Alpha Station",
+            "lat": -33.8,
+            "lon": 151,
+            "stopId": "P0"
+           },
+           {
+            "name": "Beta Station",
+            "lat": -33.8,
+            "lon": 151.01081,
+            "stopId": "P1"
+           },
+           {
+            "name": "Gamma Station",
+            "lat": -33.8,
+            "lon": 151.02162,
+            "stopId": "P2"
+           },
+           {
+            "name": "Delta Wharf",
+            "lat": -33.8,
+            "lon": 151.032431,
+            "stopId": "P3"
+           }
+          ],
+          "status": "scheduled"
+         },
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "to": {
+           "name": "Place 3",
+           "lat": -33.8004,
+           "lon": 151.03243061241957
+          },
+          "departSec": 31920,
+          "arriveSec": 32076,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         }
+        ],
+        "departSec": 31044,
+        "arriveSec": 32076,
+        "durationSec": 1032,
+        "transfers": 0,
+        "walkSec": 312,
+        "walkM": 116,
+        "arrivalRange": {
+         "optimisticSec": 32044,
+         "expectedSec": 32076,
+         "conservativeSec": 32170
+        },
+        "status": "scheduled"
+       },
+       "searchDate": "2026-12-08",
+       "arriveSec": 32076,
+       "waitSec": 0,
+       "dwellSec": 600,
+       "departSec": 32676
+      },
+      {
+       "stopIndex": 1,
+       "stop": {
+        "lat": -33.8004,
+        "lon": 151.01081020413986,
+        "name": "Place 1",
+        "dwellSec": 300
+       },
+       "journey": {
+        "legs": [
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Place 3",
+           "lat": -33.8004,
+           "lon": 151.03243061241957
+          },
+          "to": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "departSec": 32844,
+          "arriveSec": 33000,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         },
+         {
+          "kind": "transit",
+          "routeId": "R",
+          "routeShortName": "L1",
+          "mode": "rail",
+          "tripId": "B-7",
+          "patternIndex": 1,
+          "from": {
+           "name": "Delta Wharf",
+           "lat": -33.8,
+           "lon": 151.032431,
+           "stopId": "P3"
+          },
+          "to": {
+           "name": "Beta Station",
+           "lat": -33.8,
+           "lon": 151.01081,
+           "stopId": "P1"
+          },
+          "departSec": 33000,
+          "arriveSec": 33480,
+          "stops": [
+           {
+            "name": "Delta Wharf",
+            "lat": -33.8,
+            "lon": 151.032431,
+            "stopId": "P3"
+           },
+           {
+            "name": "Gamma Station",
+            "lat": -33.8,
+            "lon": 151.02162,
+            "stopId": "P2"
+           },
+           {
+            "name": "Beta Station",
+            "lat": -33.8,
+            "lon": 151.01081,
+            "stopId": "P1"
+           }
+          ],
+          "status": "scheduled"
+         },
+         {
+          "kind": "walk",
+          "from": {
+           "name": "Beta Station",
+           "lat": -33.8,
+           "lon": 151.01081,
+           "stopId": "P1"
+          },
+          "to": {
+           "name": "Place 1",
+           "lat": -33.8004,
+           "lon": 151.01081020413986
+          },
+          "departSec": 33480,
+          "arriveSec": 33636,
+          "distanceM": 58,
+          "estimate": {
+           "distanceM": 58,
+           "optimisticSec": 140,
+           "expectedSec": 156,
+           "conservativeSec": 203,
+           "confidence": 0.3
+          },
+          "status": "predicted"
+         }
+        ],
+        "departSec": 32844,
+        "arriveSec": 33636,
+        "durationSec": 792,
+        "transfers": 0,
+        "walkSec": 312,
+        "walkM": 116,
+        "arrivalRange": {
+         "optimisticSec": 33604,
+         "expectedSec": 33636,
+         "conservativeSec": 33730
+        },
+        "status": "scheduled"
+       },
+       "searchDate": "2026-12-08",
+       "arriveSec": 33636,
+       "waitSec": 0,
+       "dwellSec": 300,
+       "departSec": 33936
+      }
+     ],
+     "startSec": 30600,
+     "finishSec": 33936,
+     "durationSec": 3336
+    },
+    "savedSec": 60,
+    "ms": 0
+   }
+  }
+ },
+ {
+  "name": "multi-stop, deadline missed",
+  "method": "planMultiStop",
+  "args": {
+   "origin": {
+    "lat": -33.8004,
+    "lon": 151,
+    "name": "Place 0"
+   },
+   "date": "2026-12-08",
+   "departAt": 30600,
+   "stops": [
+    {
+     "lat": -33.8004,
+     "lon": 151.03243061241957,
+     "name": "Place 3",
+     "arriveBySec": 30660
+    }
+   ]
+  },
+  "reply": {
+   "ok": true,
+   "result": {
+    "ok": false,
+    "method": "fixed",
+    "searches": 1,
+    "budgetExhausted": false,
+    "problem": {
+     "kind": "deadline",
+     "stopIndex": 0,
+     "arriveBySec": 30660,
+     "arriveSec": 32076
+    },
+    "ms": 0
+   }
+  }
+ },
+ {
+  "name": "multi-stop form, builds a request",
+  "method": "multiStopBuild",
+  "args": {
+   "origin": {
+    "lat": -33.8004,
+    "lon": 151,
+    "name": "Place 0",
+    "modes": [
+     "rail"
+    ],
+    "stopCount": 1
+   },
+   "date": "2026-12-08",
+   "leaveAt": "08:30",
+   "stops": [
+    {
+     "id": "a",
+     "place": {
+      "lat": -33.8004,
+      "lon": 151.03243061241957,
+      "name": "Place 3",
+      "modes": [
+       "rail"
+      ],
+      "stopCount": 1
+     },
+     "stayMin": "10",
+     "arriveBy": "",
+     "openFrom": ""
+    }
+   ],
+   "end": "origin",
+   "bestOrder": false
+  },
+  "reply": {
+   "ok": true,
+   "result": {
+    "ok": true,
+    "request": {
+     "origin": {
+      "lat": -33.8004,
+      "lon": 151,
+      "name": "Place 0"
+     },
+     "date": "2026-12-08",
+     "departAt": 30600,
+     "stops": [
+      {
+       "name": "Place 3",
+       "lat": -33.8004,
+       "lon": 151.03243061241957,
+       "dwellSec": 600
+      }
+     ],
+     "order": "fixed",
+     "end": "origin"
+    }
+   }
+  }
+ },
+ {
+  "name": "multi-stop form, says what is wrong",
+  "method": "multiStopBuild",
+  "args": {
+   "origin": null,
+   "date": "2026-12-08",
+   "leaveAt": "25:99",
+   "stops": [
+    {
+     "id": "a",
+     "place": null,
+     "stayMin": "x",
+     "arriveBy": "",
+     "openFrom": ""
+    }
+   ],
+   "end": "last",
+   "bestOrder": false
+  },
+  "reply": {
+   "ok": true,
+   "result": {
+    "ok": false,
+    "errors": [
+     "Choose where you start.",
+     "Enter the time you leave as HH:MM.",
+     "Choose a place for stop 1."
+    ]
+   }
+  }
+ },
+ {
+  "name": "error: bad date",
+  "method": "plan",
+  "args": {
+   "origin": {
+    "lat": -33.8004,
+    "lon": 151,
+    "name": "Place 0"
+   },
+   "destination": {
+    "lat": -33.8004,
+    "lon": 151.01081020413986,
+    "name": "Place 1"
+   },
+   "date": "8/12/2026",
+   "departAt": 0
+  },
+  "reply": {
+   "ok": false,
+   "error": {
+    "code": "bad-args",
+    "message": "plan: date must be YYYY-MM-DD"
+   }
+  }
+ },
+ {
+  "name": "error: unknown method",
+  "method": "nope",
+  "args": {},
+  "reply": {
+   "ok": false,
+   "error": {
+    "code": "unknown-method",
+    "message": "No method \"nope\". Methods: info, searchPlaces, parseParty, plan, liveNeeds, liveClear, liveSummaries, track, multiStopBuild, multiStopView, walkGuidable, ridePath, walkPath, crossingDefaults, walkGuideStart, walkGuideStep, walkGuideNext, walkGuideTestStep, walkGuideReroute, walkGuideStop, paceLoad, paceView, paceReset, paceWatchStart, paceWatchFeed, paceWatchStop, vehicleNeeds, vehiclesBrowseStart, vehiclesBrowse, dataOverview, dataStops, dataRoutes, dataAlerts, dataStop, dataRoute, dataPatternTrips, dataTrip, vehicleLegs, notesView, noteAdd, noteEdit, noteRemove, notesExport, notesImport, savedTripsView, savedTripAdd, savedTripRename, savedTripRemove, savedTripReplan, savedTripMatch, planMultiStop"
+   }
+  }
+ }
+]

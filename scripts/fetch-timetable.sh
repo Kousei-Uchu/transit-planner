@@ -60,7 +60,11 @@ download() {
 # The binary timetable is required: without it there is nothing to plan with.
 echo "Downloading timetable.bin ..."
 if ! download timetable.bin "$TMP/timetable.bin"; then
-  echo "FAILED to download timetable.bin from release '$TAG'. Has the Nightly timetable workflow run yet (Actions tab)?" >&2
+  echo "FAILED to download timetable.bin from release '$TAG'." >&2
+  if [ -z "${GITHUB_TOKEN:-}" ] && [ -z "${BASE_URL:-}" ]; then
+    echo "If the repository is private, GitHub answers 404 without a token: run  GITHUB_TOKEN=\"\$(gh auth token)\" npm run fetch-timetable" >&2
+  fi
+  echo "Otherwise check that the Nightly timetable workflow has run (Actions tab)." >&2
   exit 1
 fi
 size="$(wc -c < "$TMP/timetable.bin" | tr -d ' ')"

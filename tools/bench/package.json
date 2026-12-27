@@ -6,6 +6,7 @@
   "type": "module",
   "dependencies": {
     "@transit/engine": "*",
-    "@transit/fares": "*"
+    "@transit/fares": "*",
+    "@transit/app-core": "*"
   }
 }

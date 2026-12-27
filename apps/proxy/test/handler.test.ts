@@ -103,9 +103,10 @@ describe('upstream spacing', () => {
   it('starts fetches at least spacingMs apart', async () => {
     const starts: number[] = [];
     const fetchFeed = vi.fn<Fetch>(async () => { starts.push(Date.now()); return sample; });
-    const deps = createDeps(fetchFeed, { upstreamSpacingMs: 60 });
+    const deps = createDeps(fetchFeed, { upstreamSpacingMs: 100 });
     await handleDelays(get('modes=rail,bus,ferry&trips=T1'), deps); // 5 feeds
     expect(starts).toHaveLength(5);
+    // Slots are reserved 100 ms apart, but a busy machine can start one late and the next on time (39 ms was seen at 60), so only a clear gap is asserted.
     for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(50);
   });
 });

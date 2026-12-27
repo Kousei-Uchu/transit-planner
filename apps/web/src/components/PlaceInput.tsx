@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react';
-import { geocode } from '@transit/app-core';
+import { geocode, withoutStopRepeats } from '@transit/app-core';
 import { MODE_STYLE } from '@transit/app-core';
 import { searchGroups, type PlaceGroup, type PlaceHit } from '@transit/app-core';
 
@@ -24,9 +24,10 @@ export function PlaceInput({ label, groups, value, onChange }: Props) {
     setBusy(true);
     setNote('');
     try {
-      const hits = await geocode(query, abort.current.signal);
+      const found = await geocode(query, abort.current.signal);
+      const hits = withoutStopRepeats(found, searchGroups(groups, query));
       setRemote({ query, hits });
-      if (hits.length === 0) setNote('No address or place found in Greater Sydney.');
+      if (hits.length === 0) setNote(found.length > 0 ? 'Only stops or stations matched, and they are listed above.' : 'No address or place found in Greater Sydney, where the timetable is. Places outside it cannot be planned.');
     } catch (error) {
       if ((error as Error).name !== 'AbortError') setNote((error as Error).message);
     } finally {

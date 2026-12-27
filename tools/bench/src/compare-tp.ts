@@ -14,6 +14,9 @@
  *   npm run compare-tp -- --walk-graph data/walkgraph.bin --min-km 2 --max-km 15 --walk-speed 1.25,1.1 --walk-fixed 0,40,80 --xfer-fixed 0,25
  *                                                           # walk along the OpenStreetMap graph (v43). Only stops inside the graph's area
  *                                                           # are used; --walk-speed / --walk-fixed / --xfer-fixed then tune the graph model
+ *   npm run compare-tp -- --walk-graph data/walkgraph.bin --walk-featured --walk-speed 1.04 --walk-fixed 100
+ *                                                           # X8 (v104): the tuned baseline plus OpenStreetMap corrections (path, steps, crossings) instead of the pure graph
+ *                                                           # model. --walk-speed / --walk-fixed / --xfer-* set its baseline. Compare with the same run without --walk-featured.
  *   npm run compare-tp -- --walk-graph data/walkgraph.bin --area-only --walk-speed 1.04 --walk-fixed 100
  *                                                           # same journeys as a graph run, but baseline walking (for a fair comparison)
  *   npm run compare-tp -- --by-stop-id                 # send exact stop ids, not coordinates, to TfNSW
@@ -31,7 +34,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Journey, Timetable } from '@transit/engine';
 import {
-  BaselineWalkEstimator, GraphWalkEstimator, TUNED_TRANSFER_WALK_OPTIONS, TransitEngine, WalkRouter, deserializeWalkGraph, haversineMeters,
+  BaselineWalkEstimator, FeaturedWalkEstimator, GraphWalkEstimator, TUNED_TRANSFER_WALK_OPTIONS, TransitEngine, WalkRouter, deserializeWalkGraph, haversineMeters,
 } from '@transit/engine';
 import { parseTripResponse, tripUrl, type TpJourney } from './tp';
 
@@ -205,6 +208,9 @@ async function main(): Promise<void> {
   const graphFile = arg('walk-graph', '');
   // --area-only: use the graph file only to pick the same journeys (stops inside its area); walk with the normal baseline.
   const areaOnly = process.argv.includes('--area-only');
+  // --walk-featured: with --walk-graph, walk with FeaturedWalkEstimator (X8) instead of GraphWalkEstimator.
+  const featured = process.argv.includes('--walk-featured');
+  if (featured && !graphFile) throw new Error('--walk-featured needs --walk-graph');
   const graph = graphFile ? deserializeWalkGraph(new Uint8Array(readFileSync(graphFile))) : undefined;
   // With a graph, only use stops well inside the area it covers.
   let pool = timetable.stops;
@@ -286,12 +292,25 @@ async function main(): Promise<void> {
               for (const ss of sameStops) {
                 let graphEst: GraphWalkEstimator | undefined;
                 let graphXfer: GraphWalkEstimator | undefined;
-                if (graph && !areaOnly) {
+                if (graph && !areaOnly && !featured) {
                   const router = new WalkRouter(graph, { speedMps });
                   graphEst = new GraphWalkEstimator(router, new BaselineWalkEstimator({ speedMps: 1.04, fixedSec: 100 }), { fixedSec });
                   graphXfer = new GraphWalkEstimator(router, new BaselineWalkEstimator(TUNED_TRANSFER_WALK_OPTIONS), { fixedSec: xf === 'default' ? 25 : Number(xf) });
                 }
+                let featEst: FeaturedWalkEstimator | undefined;
+                let featXfer: FeaturedWalkEstimator | undefined;
+                if (graph && !areaOnly && featured) {
+                  const router = new WalkRouter(graph, { speedMps });
+                  featEst = new FeaturedWalkEstimator(router, { baseline: { speedMps, fixedSec } });
+                  featXfer = new FeaturedWalkEstimator(router, {
+                    baseline: {
+                      speedMps: xs === 'default' ? TUNED_TRANSFER_WALK_OPTIONS.speedMps : Number(xs),
+                      fixedSec: xf === 'default' ? TUNED_TRANSFER_WALK_OPTIONS.fixedSec : Number(xf),
+                    },
+                  });
+                }
                 const transferWalkEstimator =
+                  featXfer ??
                   graphXfer ??
                   (xs === 'default' && xf === 'default'
                     ? new BaselineWalkEstimator(TUNED_TRANSFER_WALK_OPTIONS)
@@ -303,16 +322,17 @@ async function main(): Promise<void> {
                   minTransferSec,
                   sameStopTransferSec: ss === 'default' ? undefined : Number(ss),
                   accessBufferSec,
-                  walkEstimator: graphEst ?? new BaselineWalkEstimator({ speedMps, fixedSec }),
+                  walkEstimator: featEst ?? graphEst ?? new BaselineWalkEstimator({ speedMps, fixedSec }),
                   transferWalkEstimator,
                 });
                 const result = score(engine, cases, date, false, maxAccessWalkM);
                 const name =
-                  (graph && !areaOnly ? `GRAPH ` : '') + `xfer ${minTransferSec} same-stop ${ss} acc ${accessBufferSec} spd ${speedMps} fix ${fixedSec}` +
+                  (graph && !areaOnly ? (featured ? `FEATURED ` : `GRAPH `) : '') + `xfer ${minTransferSec} same-stop ${ss} acc ${accessBufferSec} spd ${speedMps} fix ${fixedSec}` +
                   ` | xspd ${xs} xfix ${xf}`;
                 runs.push({ name, result });
                 summaries.push(
                   summaryLine(name, result) + `  same lines ${result.sameLines}/${result.deltas.length}` +
+                    (featEst && featXfer ? `  featured walks ${featEst.counts.boosted + featXfer.counts.boosted} boosted, ${featEst.counts.fallback + featXfer.counts.fallback} baseline` : '') +
                     (graphEst && graphXfer ? `  graph walks ${graphEst.counts.routed + graphXfer.counts.routed} routed, ${graphEst.counts.fallback + graphXfer.counts.fallback} fallback` : ''),
                 );
               }

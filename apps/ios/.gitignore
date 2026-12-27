@@ -1,0 +1,5 @@
+# Made by scripts/prep.sh and XcodeGen
+TransitPlanner.xcodeproj/
+TransitPlanner/Resources/
+Golden/
+DerivedData/

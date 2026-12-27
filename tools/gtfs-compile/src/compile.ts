@@ -35,9 +35,11 @@ export interface BoundingBox {
   maxLon: number;
 }
 
-/** Generous box around Greater Sydney, Blue Mountains, Central Coast and Wollongong fringes. */
-/** Greater Sydney plus the Blue Mountains line to Mount Victoria (Katoomba is at 150.31 E, Mount Victoria 150.26 E). */
-export const GREATER_SYDNEY: BoundingBox = { minLat: -34.6, minLon: 150.2, maxLat: -33.0, maxLon: 151.6 };
+/**
+ * The default crop: all of NSW plus the interstate ends of NSW TrainLink (Melbourne, Brisbane, Adelaide, Canberra).
+ * It was a Greater Sydney box until v124 (X4: every mode, regional included). Use --bbox for a smaller build.
+ */
+export const NETWORK_AREA: BoundingBox = { minLat: -38.2, minLon: 138, maxLat: -27, maxLon: 154 };
 
 export interface CompileOptions {
   /** Unzipped GTFS folders. Each folder name is used as an id prefix to avoid collisions. */
@@ -380,7 +382,7 @@ function writeChunk(stream: NodeJS.WritableStream, text: string): Promise<void> 
 
 export async function compileGtfs(options: CompileOptions): Promise<CompileStats> {
   const log = options.log ?? ((message: string) => console.log(message));
-  const bbox = options.bbox ?? GREATER_SYDNEY;
+  const bbox = options.bbox ?? NETWORK_AREA;
   const acc: Accumulator = {
     stops: [],
     routes: [],
@@ -475,7 +477,7 @@ export async function compileGtfs(options: CompileOptions): Promise<CompileStats
 function parseArgs(argv: string[]): CompileOptions {
   const feedDirs: string[] = [];
   let outPath = 'data/timetable.json';
-  let bbox = GREATER_SYDNEY;
+  let bbox = NETWORK_AREA;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];

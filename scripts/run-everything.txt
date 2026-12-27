@@ -1,0 +1,465 @@
+bash -c "$(cat <<'TRANSIT_ALL'
+# Runs the automated checks for the transit planner (v158) and zips the results onto the Desktop. Paste from the project root.
+#
+# It starts by asking what to run (up/down arrows, Enter):
+#   Recommended for this patch: only what the latest patch touched. Skips the long pending-tests download and the phone when the patch did not change them.
+#   Full test suite: everything below.
+#   Guided setup first: six steps (key, proxy address, Xcode, phone, street data, walk times) that unblock what needs you, then the full suite.
+# To skip the question: MODE=full or MODE=recommended before the command.
+#
+# What it runs, in order:
+#   1. npm install, the type check and every unit test
+#   2. the browser tests (Playwright, 13 of them) on the small test network, then again on your real timetable if data/timetable.bin exists
+#   3. scripts/pending-tests.sh (the real timetable, live feeds if TFNSW_API_KEY is set, walking graph checks, the SwiftUI unit tests in the simulator)
+#   4. the SwiftUI screen tests in the simulator: plan, open, save, settings, dark mode, big text, an accessibility audit and screenshots of every screen
+#   5. the SwiftUI unit tests on your iPhone, if it is connected and unlocked
+#
+# Optional environment variables:
+#   MODE    full, recommended or guided     (default: asks; with no terminal to ask on, full)
+#   UDID    phone id for step 5   (default: none. The command lists the connected devices by name and asks you to pick one,
+#           or to skip the phone tests. It never runs on a phone you did not pick.)
+#   TEAM    Xcode team id         (default: detected from Xcode; an arrow-key menu if there are several)
+#   SKIP_PENDING=1   skip step 3 (the long one, about an hour with a key)
+
+if [ ! -f package.json ] || [ ! -d apps/ios ]; then
+  echo "This does not look like the transit planner folder: $PWD"
+  echo "cd to the project root and paste again."
+  exit 1
+fi
+
+# Prints one line per team found: TEAMID<TAB>Team name (de-duplicated by ID).
+find_team_candidates() {
+  {
+    # Source 1: teams Xcode knows about from the Apple accounts it is signed in to
+    defaults export com.apple.dt.Xcode - 2>/dev/null | python3 -c '
+import plistlib, sys
+try:
+    prefs = plistlib.load(sys.stdin.buffer)
+except Exception:
+    sys.exit(0)
+for teams in prefs.get("IDEProvisioningTeamByIdentifier", {}).values():
+    for team in teams:
+        tid = team.get("teamID")
+        if tid:
+            print(tid + "\t" + team.get("teamName", ""))
+' 2>/dev/null
+
+    # Source 2: the OU field of installed Apple Development certificates is the team ID
+    local pem_dir pem subject ou org
+    pem_dir=$(mktemp -d)
+    security find-certificate -a -c "Apple Development" -p 2>/dev/null \
+      | awk -v dir="$pem_dir" '/BEGIN CERTIFICATE/ {n++} n {print > (dir "/c" n ".pem")}'
+    for pem in "$pem_dir"/c*.pem; do
+      [ -f "$pem" ] || continue
+      subject=$(openssl x509 -in "$pem" -noout -subject -nameopt multiline 2>/dev/null)
+      ou=$(printf '%s\n' "$subject" | awk -F'= ' '/organizationalUnitName/ {print $2; exit}')
+      org=$(printf '%s\n' "$subject" | awk -F'= ' '/organizationName/ {print $2; exit}')
+      [ -n "$ou" ] && printf '%s\t%s\n' "$ou" "$org"
+    done
+    rm -rf "$pem_dir"
+  } | awk -F'\t' 'seen[$1]++ == 0'
+}
+
+# Interactive arrow-key menu. Arguments are the menu labels.
+# The chosen index is left in MENU_CHOICE. All drawing goes to /dev/tty.
+menu_pick() {
+  local items count idx key rest i
+  items=("$@")
+  count=$#
+  idx=0
+
+  printf '\033[?25l' > /dev/tty
+  trap 'printf "\033[?25h\n" > /dev/tty; exit 130' INT
+
+  while true; do
+    local cols label; cols=$(tput cols 2>/dev/null || echo 80)
+    for ((i = 0; i < count; i++)); do
+      label="${items[$i]}"; [ "${#label}" -gt $((cols - 8)) ] && label="${label:0:$((cols - 11))}..."
+      if [ "$i" -eq "$idx" ]; then
+        printf '  \033[7m> %s\033[0m\033[K\n' "$label" > /dev/tty
+      else
+        printf '    %s\033[K\n' "$label" > /dev/tty
+      fi
+    done
+
+    IFS= read -rsn1 key < /dev/tty
+    if [[ $key == $'\033' ]]; then
+      read -rsn2 -t 1 rest < /dev/tty
+      key="$key$rest"
+    fi
+
+    case "$key" in
+      $'\033[A' | k) idx=$(( (idx - 1 + count) % count )) ;;
+      $'\033[B' | j) idx=$(( (idx + 1) % count )) ;;
+      '') break ;;
+    esac
+
+    printf '\033[%dA' "$count" > /dev/tty
+  done
+
+  printf '\033[?25h' > /dev/tty
+  trap - INT
+  MENU_CHOICE=$idx
+}
+
+# Sets TEAM: keeps it if already set, otherwise detects it and asks if needed.
+select_team() {
+  if [ -n "${TEAM:-}" ]; then
+    echo "Using Xcode team from environment: $TEAM"
+    return
+  fi
+
+  local ids labels line
+  ids=()
+  labels=()
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    ids+=("${line%%$'\t'*}")
+    labels+=("$(printf '%s' "$line" | tr '\t' ' ' | sed 's/ /  /')")
+  done < <(find_team_candidates)
+
+  if [ "${#ids[@]}" -eq 0 ]; then
+    echo "No Xcode team found automatically."
+    while true; do
+      read -rp "Enter your 10 character team ID (or press Enter to skip the phone tests): " TEAM
+      if [ -z "$TEAM" ]; then return; fi
+      if [[ $TEAM =~ ^[A-Z0-9]{10}$ ]]; then return; fi
+      echo "A team ID is 10 capital letters and digits, e.g. ABCDE12345."
+    done
+  elif [ "${#ids[@]}" -eq 1 ]; then
+    TEAM="${ids[0]}"
+    echo "Found one Xcode team, using it: ${labels[0]}"
+  elif [ -t 0 ]; then
+    echo "Several Xcode teams found. Pick one (up/down arrows, Enter to confirm):"
+    menu_pick "${labels[@]}"
+    TEAM="${ids[$MENU_CHOICE]}"
+    echo "Using team: ${labels[$MENU_CHOICE]}"
+  else
+    TEAM="${ids[0]}"
+    echo "Several Xcode teams found and no terminal to ask on, using the first: ${labels[0]}"
+  fi
+}
+
+# Connected devices (not the Mac), one per line: "Name (OS) (UDID)".
+list_devices() {
+  xcrun xctrace list devices 2>/dev/null | awk '/== Devices ==/{d=1;next} /^== /{d=0} d' | grep -v -E 'Mac|macOS' | grep -E '\([0-9A-Fa-f-]{20,}\)'
+}
+
+# Asks which phone to run the on-device unit tests on. Sets UDID and PHONE_NAME, or leaves UDID empty to skip.
+choose_phone() {
+  UDID="${UDID:-}"
+  PHONE_NAME=""
+  if [ "$(uname)" != "Darwin" ] || ! command -v xcrun >/dev/null 2>&1; then return; fi
+  local lines labels ids line n
+  lines=()
+  while IFS= read -r line; do [ -n "$line" ] && lines+=("$line"); done < <(list_devices)
+  if [ -n "$UDID" ]; then
+    for line in "${lines[@]}"; do
+      case "$line" in *"$UDID"*) PHONE_NAME="${line% (*}"; PHONE_NAME="${PHONE_NAME% (*}" ;; esac
+    done
+    if [ -n "$PHONE_NAME" ]; then echo "Phone from UDID: $PHONE_NAME"; else echo "UDID $UDID is not connected, so the phone tests will be skipped."; UDID=""; fi
+    return
+  fi
+  if [ "${#lines[@]}" -eq 0 ]; then echo "No phone is connected, so the phone tests will be skipped."; return; fi
+  if [ ! -t 0 ]; then echo "No terminal to ask on, so the phone tests will be skipped (set UDID=... to choose a phone)."; return; fi
+  labels=()
+  ids=()
+  for line in "${lines[@]}"; do
+    labels+=("$line")
+    ids+=("$(printf '%s' "$line" | grep -oE '\([0-9A-Fa-f-]{20,}\)' | tail -1 | tr -d '()')")
+  done
+  labels+=("Skip the phone tests")
+  echo "Which phone should the unit tests run on? (up/down arrows, Enter to confirm). Pick YOUR test phone: the app is installed on it."
+  menu_pick "${labels[@]}"
+  n="$MENU_CHOICE"
+  if [ "$n" -ge "${#ids[@]}" ]; then echo "Skipping the phone tests."; return; fi
+  UDID="${ids[$n]}"
+  PHONE_NAME="${labels[$n]%% (*}"
+  echo "Using: ${labels[$n]}"
+}
+
+# ---------------------------------------------------------------------------
+# What to run. Edit these lines for each patch: "recommended" runs only the parts set to 1.
+# ---------------------------------------------------------------------------
+PATCH="v158"
+REC_UNIT=1      # type check and unit tests (local, quick)
+REC_E2E=0       # browser tests (v158 changed no web screen)
+REC_PENDING=0   # pending-tests.sh: real timetable, live feeds, downloads, the long one
+REC_UI=1        # SwiftUI screen tests in the simulator (v133 to v137 added Swift: the data browser screens and tests, this is where it first compiles)
+REC_PHONE=0     # phone tests (kept for your final checks)
+REC_NOTE="v158 is boating live position logic (unit tests); the simulator build is included because the v133 to v137 Swift has never been compiled. No phone"
+
+
+# ---------------------------------------------------------------------------
+# Guided setup: walks through everything that needs you, one step at a time.
+# Each step checks first and skips itself if it is already done. Nothing is saved:
+# the key and the address last for this run only.
+# ---------------------------------------------------------------------------
+g_wait() { read -rp "  Press Enter when done (or type s then Enter to skip this step): " G_ANS < /dev/tty; }
+g_yes() { local a; read -rp "  $1 [y/N] " a < /dev/tty; [[ $a == [yY]* ]]; }
+g_fix_url() { LIVE_URL="${LIVE_URL%%\?*}"; LIVE_URL="${LIVE_URL%/}"; case "$LIVE_URL" in */delays) ;; */api) LIVE_URL="$LIVE_URL/delays" ;; *) LIVE_URL="$LIVE_URL/api/delays" ;; esac; }
+g_check_url() { G_BODY=$(curl -s --max-time 30 "${LIVE_URL}?modes=metro&trips=probe" 2>/dev/null); export LIVE_URL
+  case "$G_BODY" in *'"feeds"'*) echo "  OK: answering with JSON at $LIVE_URL" ;; *) echo "  $LIVE_URL did not answer with the expected JSON (a web page or an error came back). Keeping it so the run shows the exact failure. If it says Authentication Required, turn off Deployment Protection for Production in the Vercel project settings." ;; esac; }
+guided_setup() {
+  echo; echo "Guided setup. Six short steps; each one checks first and skips itself if already done."
+  echo; echo "Step 1 of 6: your TfNSW key (unlocks the live feeds, alerts, vehicles and fares checks)"
+  if [ -n "${TFNSW_API_KEY:-}" ]; then echo "  OK: a key is already set."; else
+    echo "  1. Open https://opendata.transport.nsw.gov.au and sign in (free account)."
+    echo "  2. Go to your account, then Applications, then create an application."
+    echo "  3. Add the APIs the project uses (GTFS and GTFS Realtime for all modes, Trip Planner)."
+    echo "  4. Copy the API key."
+    read -rsp "  Paste the key here (nothing shows as you paste; Enter to skip): " TFNSW_API_KEY < /dev/tty; echo
+    if [ -n "$TFNSW_API_KEY" ]; then export TFNSW_API_KEY; echo "  OK: key set for this run only."; else unset TFNSW_API_KEY; echo "  Skipped: live checks will be skipped."; fi
+  fi
+  echo; echo "Step 2 of 6: your deployed proxy (LIVE_URL), put online with the Vercel CLI"
+  if [ -n "${LIVE_URL:-}" ]; then echo "  OK: LIVE_URL is set."
+  elif [ -z "${TFNSW_API_KEY:-}" ]; then echo "  Skipped: the proxy needs the key from step 1 to be deployed."
+  elif ! g_yes "Deploy the proxy to Vercel now? (free account; the CLI will open a browser to log in)"; then
+    echo "  Skipped. You can paste an address you already have:"
+    read -rp "  Address like https://NAME.vercel.app/api/delays (Enter to skip): " LIVE_URL < /dev/tty
+    if [ -n "$LIVE_URL" ]; then g_fix_url; g_check_url; else unset LIVE_URL; fi
+  else
+    echo "  Building the three functions into self-contained files (apps/proxy/api)..."
+    npm install --no-audit --no-fund >/dev/null 2>&1
+    if ! (cd apps/proxy && npm run build >/dev/null 2>&1); then echo "  The build failed, so nothing was deployed. Run: cd apps/proxy && npm run build"; else
+      G_DIR=$(mktemp -d)
+      cp -R apps/proxy/api apps/proxy/public "$G_DIR"/
+      printf '%s\n' '{"type":"module"}' > "$G_DIR/package.json"
+      printf '%s\n' '{"framework":null}' > "$G_DIR/vercel.json"
+      echo "  The bundles are self-contained, so only they are uploaded (no root-directory setting needed)."
+      (
+        cd "$G_DIR" || exit 1
+        npx --yes vercel whoami >/dev/null 2>&1 || npx --yes vercel login || exit 1
+        npx --yes vercel link --yes --project transit-proxy || exit 1
+        printf '%s' "$TFNSW_API_KEY" | npx --yes vercel env add TFNSW_API_KEY production >/dev/null 2>&1 || echo "  (the key may already be set on the project; carrying on)"
+        npx --yes vercel deploy --prod --yes > "$G_DIR/out.txt" 2> "$G_DIR/err.txt" || { cat "$G_DIR/err.txt"; exit 1; }
+      )
+      G_URL=$(grep -o 'https://[A-Za-z0-9.-]*\.vercel\.app' "$G_DIR/out.txt" 2>/dev/null | tail -1)
+      G_ALIAS=$(cd "$G_DIR" 2>/dev/null && npx --yes vercel inspect "$G_URL" 2>&1 | grep -o 'https://[A-Za-z0-9.-]*\.vercel\.app' | grep -v -F "$G_URL" | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2)
+      [ -n "$G_ALIAS" ] && G_URL="$G_ALIAS"
+      rm -rf "$G_DIR"
+      if [ -z "$G_URL" ]; then echo "  The deploy did not give an address. Check the messages above."; else
+        LIVE_URL="$G_URL/api/delays"
+        g_check_url
+      fi
+    fi
+  fi
+  echo; echo "Step 3 of 6: Mac and Xcode (SwiftUI screen tests)"
+  if command -v xcodebuild >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then echo "  OK: $(xcodebuild -version | head -1) found."; else
+    echo "  Xcode is missing or not set up. Install Xcode from the App Store, open it once to accept the licence,"
+    echo "  then run: sudo xcode-select -s /Applications/Xcode.app. Without it the Swift tests are skipped."; g_wait; fi
+  echo; echo "Step 4 of 6: your iPhone (on-device tests)"
+  echo "  Plug the iPhone in with its cable, unlock it, and tap Trust if it asks. Turn on Developer Mode"
+  echo "  (Settings > Privacy & Security > Developer Mode, then restart). The run will list the phones it sees and ask which to use."
+  g_wait
+  echo; echo "Step 5 of 6: street data for the walking checks"
+  if [ -f data/walkgraph.bin ]; then echo "  OK: data/walkgraph.bin exists ($(ls -l data/walkgraph.bin | awk '{print $5}') bytes)."; else
+    echo "  data/walkgraph.bin is missing. It is built from OpenStreetMap tiles (a long download, then a build)."
+    if g_yes "Download the tiles and build it now?"; then npm install --no-audit --no-fund >/dev/null 2>&1; npm run fetch-osm && npm run build-walkgraph; else echo "  Skipped: walking graph checks will be skipped."; fi
+  fi
+  echo; echo "Step 6 of 6: your real walk times (fits the walking model to you)"
+  if ls data/walks*.csv >/dev/null 2>&1; then echo "  OK: found $(ls data/walks*.csv | head -1)."; else
+    echo "  Time a few real walks (start, end, minutes), save them as data/walks.csv, then run: npm run fit-walk-features"
+    echo "  Optional, and not part of this run."; fi
+  echo; echo "Setup finished. The manual checks (tick boxes) are on the progress page, under 'Checks for you'."
+  echo "Starting the full test suite now."
+}
+
+MODE="${MODE:-}"
+if [ -z "$MODE" ]; then
+  if [ -t 0 ]; then
+    echo "What should this run? (up/down arrows, Enter to confirm)"
+    menu_pick "Recommended for this patch: $REC_NOTE" "Full test suite: everything, including downloads and the phone" "Guided setup first: step by step, unblock everything that needs you, then run the full suite"
+    case "$MENU_CHOICE" in 0) MODE=recommended ;; 1) MODE=full ;; *) MODE=guided ;; esac
+  else
+    MODE=full
+    echo "No terminal to ask on, running the full suite (set MODE=recommended to run less)."
+  fi
+fi
+if [ "$MODE" = "guided" ]; then
+  if [ -t 0 ]; then guided_setup; MODE=full; else echo "Guided setup needs a terminal to ask on."; exit 1; fi
+fi
+case "$MODE" in
+  recommended) R_UNIT=$REC_UNIT; R_E2E=$REC_E2E; R_PENDING=$REC_PENDING; R_UI=$REC_UI; R_PHONE=$REC_PHONE ;;
+  full) R_UNIT=1; R_E2E=1; R_PENDING=1; R_UI=1; R_PHONE=1 ;;
+  *) echo "MODE must be full, recommended or guided, not: $MODE"; exit 1 ;;
+esac
+echo "Mode: $MODE"
+NOT_TOUCHED="not touched by this patch; the full suite runs it"
+
+if [ "$R_PHONE" = "1" ]; then
+  choose_phone
+  if [ -n "$UDID" ]; then
+    select_team
+    if [ -z "${TEAM:-}" ]; then echo "No team ID given, so the phone tests will be skipped."; UDID=""; fi
+  fi
+else
+  UDID=""
+fi
+
+STAMP=$(date +%Y%m%d-%H%M%S)
+START_TIME=$(date '+%Y-%m-%d %H:%M:%S %Z')
+mkdir -p data
+PASSED=""
+FAILED=""
+SKIPPED=""
+
+# step "label" logfile command...   Runs quietly into the log; says PASS or FAIL; on FAIL shows the first error lines.
+step() {
+  local label="$1" log="$2"
+  shift 2
+  printf '%-66s' "$label"
+  if "$@" > "$log" 2>&1; then
+    echo "PASS"
+    PASSED="$PASSED\n  $label"
+  else
+    echo "FAIL  ($log)"
+    FAILED="$FAILED\n  $label"
+    # v113: Xcode prints an "IDELaunchParametersSnapshot ... failed" line every minute that used to fill all six slots. Drop that noise first.
+    grep -v -E 'IDELaunchParametersSnapshot|XPCErrors|IDETestOperationsObserverDebug' "$log" | grep -m12 -E 'error:|FAILED|Error|failed|✘' | cut -c1-260 | sed 's/^/      /'
+  fi
+}
+skip() { printf '%-66s%s\n' "$1" "SKIP  ($2)"; SKIPPED="$SKIPPED\n  $1 ($2)"; }
+
+# ---------------------------------------------------------------------------
+# 1. Install, type check, unit tests
+# ---------------------------------------------------------------------------
+if [ "$MODE" = "full" ] || [ ! -d node_modules ]; then
+  step "npm install" data/all-npm-install.log npm install --no-audit --no-fund
+else
+  skip "npm install" "packages already installed; the full suite reinstalls"
+fi
+if [ "$R_UNIT" = "1" ]; then
+  step "Type check (every package)" data/all-typecheck.log npm run typecheck
+  step "Unit tests (every package)" data/all-unit-tests.log npm test
+else
+  skip "Type check and unit tests" "$NOT_TOUCHED"
+fi
+
+# ---------------------------------------------------------------------------
+# 2. Browser tests
+# ---------------------------------------------------------------------------
+if [ "$R_E2E" = "1" ]; then
+  step "Browser: install Chromium for the tests (first time only)" data/all-playwright-install.log npx playwright install chromium
+  step "Browser tests on the test network (13 checks)" data/all-e2e.log npm run e2e
+  if [ -f data/timetable.bin ]; then
+    E2E_REAL=1 step "Browser tests on your real timetable" data/all-e2e-real.log npm run e2e
+  else
+    skip "Browser tests on your real timetable" "no data/timetable.bin; run npm run fetch-timetable"
+  fi
+else
+  skip "Browser tests" "$NOT_TOUCHED"
+fi
+
+# ---------------------------------------------------------------------------
+# 3. The long pending-tests run (real timetable, live feeds with a key, walking graph, SwiftUI unit tests in the simulator)
+# ---------------------------------------------------------------------------
+PENDING_RAN=0
+if [ "$R_PENDING" != "1" ]; then
+  skip "pending-tests.sh" "$NOT_TOUCHED"
+elif [ "${SKIP_PENDING:-0}" = "1" ]; then
+  skip "pending-tests.sh" "SKIP_PENDING=1"
+elif [ -n "${TFNSW_API_KEY:-}" ]; then
+  PENDING_RAN=1
+  step "pending-tests.sh (full, with live feeds)" data/all-pending-tests-console.log bash scripts/pending-tests.sh
+else
+  PENDING_RAN=1
+  step "pending-tests.sh (no key, so without the live feeds)" data/all-pending-tests-console.log bash scripts/pending-tests.sh --quick
+  skip "Live feeds, alerts, vehicles, fares against the real timetable" "TFNSW_API_KEY is not set (export TFNSW_API_KEY=... and run again)"
+fi
+
+# ---------------------------------------------------------------------------
+# 4. SwiftUI screen tests in the simulator, with screenshots
+# ---------------------------------------------------------------------------
+if [ "$(uname)" != "Darwin" ] || ! command -v xcodebuild >/dev/null 2>&1; then
+  skip "SwiftUI screen tests" "needs a Mac with Xcode"
+else
+  if [ "$R_UI" = "1" ] || [ "$R_PHONE" = "1" ]; then
+    step "SwiftUI app: prepare (engine, timetable, walking graph, project)" data/all-ios-prep.log bash apps/ios/scripts/prep.sh
+  fi
+
+  ui_tests() {
+    local sim
+    sim="$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')"
+    [ -n "$sim" ] || { echo "No iPhone simulator found (Xcode > Settings > Platforms)"; return 1; }
+    rm -rf data/ui-tests.xcresult
+    # The hardware keyboard must be off in the simulator or typing into the fields does not work.
+    defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false 2>/dev/null
+    (cd apps/ios && xcodebuild test -project TransitPlanner.xcodeproj -scheme TransitPlannerUI \
+      -destination "id=$sim" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO \
+      -resultBundlePath ../../data/ui-tests.xcresult)
+  }
+  if [ "$R_UI" = "1" ]; then
+    step "SwiftUI screen tests in the simulator (10 tests)" data/all-ios-ui-tests.log ui_tests
+    # An accessibility audit that could not run no longer fails a test, so say so here.
+    grep -h '^AUDIT DID NOT RUN' data/all-ios-ui-tests.log 2>/dev/null | sort -u | sed 's/^/      /'
+  else
+    skip "SwiftUI screen tests" "$NOT_TOUCHED"
+  fi
+
+  # Screenshots and the accessibility audit lists, taken out of the result bundle.
+  if [ "$R_UI" = "1" ]; then rm -rf data/ui-screenshots; fi
+  if [ "$R_UI" = "1" ] && [ -d data/ui-tests.xcresult ]; then
+    if xcrun xcresulttool export attachments --path data/ui-tests.xcresult --output-path data/ui-screenshots > data/all-ios-ui-export.log 2>&1; then
+      echo "Screenshots exported: $(find data/ui-screenshots -name '*.png' 2>/dev/null | wc -l | tr -d ' ') files in data/ui-screenshots"
+    else
+      echo "Could not export the screenshots automatically (see data/all-ios-ui-export.log); open data/ui-tests.xcresult in Xcode instead."
+    fi
+  fi
+
+  # -------------------------------------------------------------------------
+  # 5. SwiftUI unit tests on the phone
+  # -------------------------------------------------------------------------
+  if [ -n "$UDID" ] && xcrun xctrace list devices 2>/dev/null | grep -q "$UDID"; then
+    echo "Running the unit tests on: $PHONE_NAME"
+    phone_tests() {
+      (cd apps/ios && xcodebuild test -project TransitPlanner.xcodeproj -scheme TransitPlanner \
+        -destination "platform=iOS,id=$UDID" -derivedDataPath DerivedData \
+        DEVELOPMENT_TEAM="$TEAM" -allowProvisioningUpdates)
+    }
+    step "SwiftUI unit tests on $PHONE_NAME" data/all-ios-device.log phone_tests
+  elif [ "$R_PHONE" != "1" ]; then
+    skip "SwiftUI unit tests on a phone" "$NOT_TOUCHED"
+  else
+    skip "SwiftUI unit tests on a phone" "no phone chosen, or it is not connected or not unlocked"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# 6. Summary, then everything small into one zip on the Desktop
+# ---------------------------------------------------------------------------
+END_TIME=$(date '+%Y-%m-%d %H:%M:%S %Z')
+SUMMARY=data/all-summary.txt
+{
+  echo "Transit planner: automated checks ($PATCH), mode: $MODE. Started $START_TIME, finished $END_TIME."
+  printf 'Passed:%b\n' "${PASSED:-  (none)}"
+  printf 'Failed:%b\n' "${FAILED:-  (none)}"
+  printf 'Skipped:%b\n' "${SKIPPED:-  (none)}"
+  echo
+  echo "Still yours (nothing can automate these): fares against a real Opal statement; walking outdoors; which end of a train is the front;"
+  echo "the iPhone 11 cold start and planning timings (the simulator numbers in data/all-ios-ui-tests.log are a Mac's, not the phone's);"
+  echo "listening to the spoken directions with the phone locked."
+} > "$SUMMARY"
+echo
+echo "=============== SUMMARY ==============="
+cat "$SUMMARY"
+
+OUT="$HOME/Desktop/transit-all-$STAMP.zip"
+FILES=$(ls data/all-*.log data/all-summary.txt data/e2e-results*.json 2>/dev/null)
+if [ "$PENDING_RAN" = "1" ]; then FILES="$FILES $(ls data/pending-tests-summary.txt pending-tests.log pending-tests-summary.txt 2>/dev/null)"; fi
+LEAK=0
+if [ -n "${TFNSW_API_KEY:-}" ]; then
+  for f in $FILES; do
+    if grep -F -q -- "$TFNSW_API_KEY" "$f" 2>/dev/null; then echo "KEY FOUND in $f: no zip written"; LEAK=1; fi
+  done
+fi
+if [ "$LEAK" = "0" ] && [ -n "$FILES" ]; then
+  mkdir -p "$HOME/Desktop"
+  zip -q -r "$OUT" $FILES data/ui-screenshots data/e2e-artifacts data/e2e-artifacts-real 2>/dev/null
+  echo "Saved: $OUT"
+  ls -l "$OUT"
+else
+  echo "No zip written."
+fi
+TRANSIT_ALL
+)"

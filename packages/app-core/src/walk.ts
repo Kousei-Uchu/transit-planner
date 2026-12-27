@@ -1,4 +1,7 @@
-import { WalkRouter, deserializeWalkGraph, haversineMeters, type LatLon } from '@transit/engine';
+import { WalkRouter, deserializeWalkGraph, drawnWalk, haversineMeters, type LatLon } from '@transit/engine';
+
+/** A walk's end: a position, plus the station it belongs to when it is a stop (two platforms of one station get no drawn path). */
+export type WalkEnd = LatLon & { parentStopId?: string };
 
 /**
  * Walking paths to draw on the map. When the on-device walking graph is loaded (`loadWalkRouter`) every path is routed
@@ -45,16 +48,15 @@ export function loadWalkRouter(url = '/walkgraph.bin'): Promise<WalkRouter | und
   return routerLoad;
 }
 
-export async function fetchWalk(from: LatLon, to: LatLon, signal?: AbortSignal): Promise<LatLon[] | undefined> {
+export async function fetchWalk(from: WalkEnd, to: WalkEnd, signal?: AbortSignal): Promise<LatLon[] | undefined> {
   if (haversineMeters(from, to) < 25) return undefined;
+  // A change between two platforms of one station is never drawn as a street walk, whichever router is in use (same rule as the iPhone).
+  if (from.parentStopId && from.parentStopId === to.parentStopId) return undefined;
   const key = walkKey(from, to);
   if (cache.has(key)) return cache.get(key) ?? undefined;
   if (router) {
-    // Same rule as the engine's graph estimator: a route longer than 3 x the straight line + 400 m is not a sensible walk, so the
-    // map keeps its straight line. The time cap (the engine's) only stops the search early.
-    const limitM = haversineMeters(from, to) * 3 + 400;
-    const found = router.walk(from, to, (limitM / router.speedMps) * 1.6 + 120);
-    const path = found && found.distanceM <= limitM ? found.path : undefined;
+    // The engine's own rule (`drawnWalk`, shared with the iPhone bridge): a route longer than 3 x the straight line + 400 m is not a sensible walk.
+    const path = drawnWalk(router, from, to);
     cache.set(key, path ?? null);
     return path;
   }

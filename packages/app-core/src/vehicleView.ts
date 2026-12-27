@@ -32,6 +32,17 @@ export interface VehicleView {
   setNumber?: { value: string; source: FactSource };
   occupancyText?: string;
   airConditioning?: string;
+  /** Room for wheelchairs, from the feed's own count (TfNSW `wheelchair_accessible` is a number of wheelchairs, not a yes or no). */
+  wheelchairText?: string;
+  /** Buses and ferries: what the vehicle is called, so a traveller can spot it and keep notes on it. Absent where the feed sends none. */
+  identity?: { label: 'Fleet number' | 'Vessel'; value: string; source: FactSource };
+  /** Buses: the body maker or variant that follows the make and model in the feed's model string, when it has one. */
+  modelDetail?: string;
+  /**
+   * The id vehicle notes attach to. Buses: the fleet number only (the bus feed's own id can change from trip to trip, so it is
+   * not used; no fleet number means no vehicle note). Everything else: the feed's vehicle id, as before.
+   */
+  noteVehicleId?: string;
   position: { text: string; ageSec?: number; drawable: boolean };
   consist: CarView[];
   /** Shown whenever a consist is. Which end is the front is unconfirmed (spec 4.2). */
@@ -65,6 +76,27 @@ export function ageText(ageSec: number): string {
   if (ageSec < 60) return `${ageSec} s ago`;
   if (ageSec < 3600) return `${Math.round(ageSec / 60)} min ago`;
   return `${Math.round(ageSec / 360) / 10} h ago`;
+}
+
+/**
+ * TfNSW sends a bus model as \"make~model~body~variant\" (for example \"Scania~L94~Custom Coaches~TBA\"). The order is read from the
+ * feed samples and the TfNSW forum, not from a TfNSW definition. Empty parts and placeholders such as TBA are dropped. A string
+ * with no \"~\" is returned whole.
+ */
+export function busModelText(model: string | undefined): { headline: string; detail?: string } | undefined {
+  const text = model?.trim();
+  if (!text) return undefined;
+  if (!text.includes('~')) return { headline: text };
+  const parts = text.split('~').map((p) => p.trim()).filter((p) => p && !/^(tba|tbc|n\/a|unknown|-)$/i.test(p));
+  if (parts.length === 0) return undefined;
+  const detail = parts.slice(2).join(', ');
+  return { headline: parts.slice(0, 2).join(' '), ...(detail ? { detail } : {}) };
+}
+
+/** \"Room for 2 wheelchairs\" from TfNSW's count; nothing for 0, a missing value or anything that is not a whole number. */
+export function wheelchairText(count: number | undefined): string | undefined {
+  if (count === undefined || !Number.isInteger(count) || count < 1) return undefined;
+  return `Room for ${count} wheelchair${count === 1 ? '' : 's'}`;
 }
 
 function fleetFor(mode: TransitMode, model: string | undefined): { class?: FleetClass; matchedOn?: string } {
@@ -161,7 +193,16 @@ export function buildVehicleView(input: VehicleViewInput): VehicleView {
     };
   });
 
-  const headline = fleet ? fleet.name : vehicle.model?.trim() || (input.routeShortName ? `${input.routeShortName} vehicle` : 'Vehicle');
+  const bus = mode === 'bus' ? busModelText(vehicle.model) : undefined;
+  const fallbackHeadline = input.routeShortName ? `${input.routeShortName} vehicle` : 'Vehicle';
+  // A bus model string that is all placeholders is never shown raw (no "~" separators on screen).
+  const headline = fleet ? fleet.name : mode === 'bus' ? bus?.headline || fallbackHeadline : vehicle.model?.trim() || fallbackHeadline;
+  // Buses: fleet number in the label. Ferries: vessel name in the id (docs/vehicle-features.md, real feed survey of 7 December).
+  const fleetNumber = mode === 'bus' ? vehicle.label?.trim() : undefined;
+  const vessel = mode === 'ferry' ? vehicle.vehicleId?.trim() : undefined;
+  const identity: VehicleView['identity'] = fleetNumber ? { label: 'Fleet number', value: fleetNumber, source: 'feed' } : vessel ? { label: 'Vessel', value: vessel, source: 'feed' } : undefined;
+  const noteVehicleId = mode === 'bus' ? fleetNumber || undefined : vehicle.vehicleId?.trim() || undefined;
+  const wheelchair = wheelchairText(vehicle.wheelchair);
   return {
     present: true,
     headline,
@@ -169,11 +210,15 @@ export function buildVehicleView(input: VehicleViewInput): VehicleView {
     ...(setNumber ? { setNumber } : {}),
     ...(vehicle.occupancy ? { occupancyText: OCCUPANCY_TEXT[vehicle.occupancy] } : {}),
     ...(vehicle.airConditioned === true ? { airConditioning: 'Air conditioned' } : vehicle.airConditioned === false ? { airConditioning: 'Not air conditioned' } : {}),
+    ...(wheelchair ? { wheelchairText: wheelchair } : {}),
+    ...(identity ? { identity } : {}),
+    ...(bus?.detail ? { modelDetail: bus.detail } : {}),
+    ...(noteVehicleId ? { noteVehicleId } : {}),
     position,
     consist,
     ...(mode === 'rail' && carIdsFromVehicleId(vehicle.vehicleId) ? { carIds: { ids: carIdsFromVehicleId(vehicle.vehicleId)!, ...(consist.length > 0 ? { matchesConsist: carIdsFromVehicleId(vehicle.vehicleId)!.length === consist.length } : {}) } } : {}),
     ...(consist.length > 0 ? { layoutNote: 'Which end is the front is not confirmed, so the cars are listed in the feed\'s order with no front marked.' } : {}),
-    ...(!setNumber && (mode === 'rail' || mode === 'bus' || mode === 'ferry') ? { setNumberHint: mode === 'rail' ? 'The feed does not give the set number. Type it to keep notes on this set.' : undefined } : {}),
+    ...(!setNumber && mode === 'rail' ? { setNumberHint: 'The feed does not give the set number. Type it to keep notes on this set.' } : {}),
   };
 }
 
@@ -181,7 +226,7 @@ export function buildVehicleView(input: VehicleViewInput): VehicleView {
 export function noteContextFor(view: VehicleView, vehicle: LiveVehicle | undefined, trip: { routeId?: string; stopIds?: string[] }): NoteContext {
   const classId = view.fleet.found ? (lookupFleet(view.fleet.className).found ? (lookupFleet(view.fleet.className) as { found: true; fleet: FleetClass }).fleet.id : undefined) : undefined;
   return {
-    ...(vehicle?.vehicleId ? { vehicleId: vehicle.vehicleId } : {}),
+    ...(view.noteVehicleId ? { vehicleId: view.noteVehicleId } : {}),
     ...(view.setNumber ? { setNumber: view.setNumber.value } : {}),
     ...(classId ? { classId } : {}),
     ...(vehicle?.model && !classId ? { model: vehicle.model } : {}),

@@ -10,6 +10,9 @@ Requires Node 20 or newer.
 npm install
 npm test            # engine and compiler tests
 npm run typecheck   # TypeScript checks for every package
+npm run build-bridge # one-file engine script for the SwiftUI app (docs/ios-native-swiftui.md 5.1)
+npm run golden      # rewrite the bridge's golden cases after a deliberate engine change (5.2)
+# SwiftUI app: see apps/ios/README.md (needs a Mac)
 npm run bench       # speed test on a synthetic Sydney-sized network
 npm run bench-real  # after compiling real data: times data/timetable.json and prints sample journeys
 npm run pending-tests   # every check not yet run by a human, in one command (use --quick for the no-key subset)
@@ -99,12 +102,12 @@ apps/proxy/           Vercel function that caches TfNSW GTFS-Realtime (M3)
 tools/gtfs-compile/   GTFS folders to compact timetable file
 tools/bench/          Synthetic network and timing benchmark
 scripts/              fetch-gtfs.sh (downloads TfNSW static feeds), pending-tests.sh (all unrun checks)
-docs/                 Architecture plan, TfNSW data sources, live delays, trip sharing spec, instructions log
+docs/                 Prompt for a new Claude conversation (claude-prompt.md), roadmap and priorities (roadmap.md), multi-stop planning (multi-stop.md), open questions, architecture plan, TfNSW data sources, live delays, trip sharing, navigation and later-mode specs (walking guidance, road, marine, SwiftUI, music), instructions log
 ```
 
 ## Current status
 
-See `STATUS.md`. Built: engine, GTFS compiler, web planner (M1), iPhone app first cut (M2), live delays (M3). Route shapes, the iPhone app and live delays have not been run by a human yet: `npm run pending-tests` is the one command for that.
+See `STATUS.md` for what is built and `docs/roadmap.md` for the order of work. Built: engine, GTFS compiler, web planner (M1), iPhone app first cut (M2), live delays (M3), fares (M4), live navigation core and web screen (M5), vehicle view and notes first slice (M5a). Route shapes, the iPhone app and live delays have not been run by a human yet: `npm run pending-tests` is the one command for that.
 
 Live delays need a timetable compiled from the per-mode bundles (`bash scripts/fetch-gtfs.sh modes`) and a deployed or local proxy. Guide: `docs/live-delays.md`.
 
@@ -113,13 +116,13 @@ Known limits, all intentional for now:
 - Runs of the previous service day that cross midnight are included (`docs/overnight-trips.md`); runs of the next day are not.
 - Trips within a pattern are assumed not to overtake each other (the compiler reports violations).
 - Walking uses straight-line distance with a circuity factor. No real footpaths or station interiors yet.
-- Live delays are shown but not planned around. No fares or accessibility filtering yet.
-- Timetable is JSON. If it is too large or slow on older iPhones, move to a binary format.
+- Live delays are shown, and a re-plan around a delay or cancellation can be requested (v24). Fares are estimates (v27, web only). No accessibility filtering yet.
+- Timetable is JSON, with a binary format available (v17). Whether it is small and fast enough on an iPhone 11 is decided on the device.
 
 ## Next steps
 
-1. Compile the real TfNSW feeds and check the numbers (size, load time, search time).
-2. Compare engine results to the TfNSW Trip Planner API for a set of known journeys.
-3. Build the web planner (React + Vite + MapLibre) on the engine.
-4. Add the Expo iOS app, then test on the oldest target iPhone.
-5. Vercel function for cached live delays (built in v23, to deploy and test).
+The order of work, with status and who set each priority, is `docs/roadmap.md`. Open questions waiting for the owner are `docs/open-questions.md`. Anything that needs a key, browser or phone is in `npm run pending-tests`.
+
+(The earlier list here, now done: compile the real feeds, compare with the TfNSW Trip Planner, build the web planner, add the Expo iPhone app, and the Vercel function for live delays, built in v23 and still to deploy and test.)
+
+Progress page: open `docs/progress.html` in a browser (milestones, subtasks, platform tags, pending tests and manual checks). It is updated in every delivery.

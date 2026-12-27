@@ -17,3 +17,11 @@ pending-tests-results-*.zip
 vehicle-raw/
 .proxy-*.log
 apps/proxy/api/
+apps/ios/Generated/
+
+# Test/build artifacts
+*.tsbuildinfo
+playwright-report/
+test-results/
+.vercel/
+

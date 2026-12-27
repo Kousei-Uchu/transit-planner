@@ -1,0 +1,11 @@
+{
+  "name": "@transit/bridge",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The engine interface the SwiftUI iPhone app calls: JSON in, JSON out, one self-contained script for JavaScriptCore",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": { "build": "node scripts/build.mjs" },
+  "dependencies": { "@transit/engine": "*", "@transit/app-core": "*", "@transit/fares": "*", "@transit/realtime": "*" }
+}

@@ -6,3 +6,6 @@ export * from './client';
 export * from './replan';
 export * from './alerts';
 export * from './vehicles';
+export * from './decode';
+export * from './decode-alerts';
+export * from './decode-vehicles';

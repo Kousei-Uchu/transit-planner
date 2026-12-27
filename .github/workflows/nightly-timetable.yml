@@ -37,3 +37,11 @@ jobs:
           gh release view timetable-latest >/dev/null 2>&1 || gh release create timetable-latest --title "Latest timetable" --notes "Rebuilt nightly by .github/workflows/nightly-timetable.yml" --latest=false
           gh release upload timetable-latest data/timetable.bin data/timetable.shapes.json data/BUILT.txt --clobber
           gh release edit timetable-latest --notes "$(cat data/BUILT.txt). $(grep -E '^\{"stops":' data/compile.log | tail -1)"
+      - name: Redeploy the website (optional)
+        # Runs only when the repo secret VERCEL_DEPLOY_HOOK is set (a Vercel "Deploy Hook" URL). The new build then
+        # fetches the timetable just published above (npm run fetch-timetable in the Vercel build command).
+        env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$VERCEL_DEPLOY_HOOK" ]; then echo "VERCEL_DEPLOY_HOOK not set; skipping redeploy."; exit 0; fi
+          curl -fsS -X POST "$VERCEL_DEPLOY_HOOK" >/dev/null && echo "Vercel redeploy requested."

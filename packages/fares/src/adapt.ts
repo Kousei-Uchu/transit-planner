@@ -31,8 +31,14 @@ export function isManlyFerry(leg: TransitLeg): boolean {
   return /^F1$/i.test(leg.routeShortName.trim()) || /manly/i.test(leg.from.name) || /manly/i.test(leg.to.name);
 }
 
+/** NSW TrainLink regional and regional bus feeds (the route id starts with the feed name). Their fares are not estimated (Q27, X7). */
+export function isRegional(leg: TransitLeg): boolean {
+  return /^(nswtrains|regionbuses):/.test(leg.routeId);
+}
+
 /** Fare group of a leg: like groupOf, except that the Stockton Ferry is priced as a bus. */
 export function legGroup(leg: TransitLeg): FareGroup {
+  if (isRegional(leg)) return 'unpriced';
   return isStocktonFerry(leg) ? 'bus' : groupOf(leg.mode);
 }
 
@@ -106,7 +112,7 @@ export function mergeTrainChanges(legs: TransitLeg[], windowSec = 3600): Transit
   for (const leg of legs) {
     const prev = out[out.length - 1];
     if (
-      prev && isRailOrMetro(prev) && isRailOrMetro(leg) &&
+      prev && !isRegional(prev) && !isRegional(leg) && isRailOrMetro(prev) && isRailOrMetro(leg) &&
       normaliseStationName(prev.to.name) === normaliseStationName(leg.from.name) &&
       leg.departSec - prev.arriveSec < windowSec
     ) {

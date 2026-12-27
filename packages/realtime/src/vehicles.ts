@@ -72,7 +72,7 @@ export interface LiveVehicle {
   /** TfNSW `vehicle_model`: a set type letter on Sydney Trains ("A", "M", "T"), a model name elsewhere. */
   model?: string;
   airConditioned?: boolean;
-  /** Raw `wheelchair_accessible` (1 on almost every vehicle seen; the meaning of other values is not documented here). */
+  /** `wheelchair_accessible`: per TfNSW's own proto file, the number of wheelchairs the vehicle can accommodate (default 0). 1 on almost every vehicle seen. */
   wheelchair?: number;
   position?: { lat: number; lon: number; bearing?: number; speedMps?: number; trackDirection?: 'up' | 'down' };
   /** When the vehicle's own fix was made, seconds since the Unix epoch. Absent when the feed sent none or sent 0. */

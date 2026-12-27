@@ -8,7 +8,7 @@
 import type { Pattern, Timetable } from './types';
 
 /** UTF-8 decode that works where TextDecoder is missing (older React Native runtimes). */
-function utf8Decode(bytes: Uint8Array): string {
+export function utf8Decode(bytes: Uint8Array): string {
   if (typeof TextDecoder !== 'undefined') return new TextDecoder().decode(bytes);
   let out = '';
   const chunk: number[] = [];

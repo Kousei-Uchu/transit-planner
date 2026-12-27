@@ -35,6 +35,10 @@ small { color: var(--muted); }
 .live.bad { color: #b91c1c; font-weight: 600; }
 .disruption { margin: 8px 0 0; padding: 8px; border-left: 3px solid #b91c1c; background: rgba(185, 28, 28, 0.06); }
 .disruption > button { margin: 4px 0; }
+.navpanel { margin: 8px 0; padding: 8px; border: 1px solid var(--muted); border-radius: 6px; }
+.navpanel details { margin-top: 8px; }
+.navnow { font-size: 17px; margin: 8px 0 4px; }
+.status.warn { color: #b45309; }
 .alts { list-style: none; margin: 4px 0 0; padding: 0; }
 .alts li.on > button { outline: 2px solid #2563eb; }
 
@@ -48,6 +52,8 @@ small { color: var(--muted); }
 .alerts > li.bad { border-left-color: #b91c1c; background: rgba(185, 28, 28, 0.07); }
 .alerts details p { margin: 4px 0; white-space: pre-line; }
 .alerts a { display: inline-block; margin-top: 2px; }
+/* v114: the grey --muted on the tinted alert rows measured 4.17:1 (axe, 12 December run with alerts on). Use the main text colour there. */
+.alerts .status { color: var(--fg); }
 
 /* Vehicles and notes */
 .vehicles { margin: 8px 10px 0; display: grid; gap: 6px; }
@@ -68,3 +74,30 @@ small { color: var(--muted); }
 .notespanel summary { cursor: pointer; }
 .vehicle-marker { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 2px #111827; display: grid; place-items: center; }
 .vehicle-arrow { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 7px solid #fff; }
+
+/* Several stops (M8) */
+.modeswitch { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.modeswitch button { padding: 8px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.modeswitch button.on { background: var(--accent); color: #fff; }
+.multistop { margin: 0 0 10px; }
+.stoplist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.stoplist > li { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.stopfields { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.stopbuttons button, .multistop > button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.stopbuttons button:disabled, .multistop > button:disabled { opacity: 0.5; cursor: default; }
+.multistop > button.primary { display: block; margin-top: 10px; background: var(--accent); border-color: var(--accent); color: #fff; }
+.check { display: flex; gap: 8px; align-items: center; margin: 8px 0 2px; }
+ul.error { margin: 8px 0; padding-left: 18px; }
+.multiresult { margin-top: 10px; }
+.saving { margin: 4px 0; color: #047857; font-weight: 600; }
+.visits { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.visits > li { border: 1px solid var(--line); border-radius: 8px; }
+.visits > li.on { border-color: var(--accent); background: var(--sel); }
+.visits > li > button { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.walkpace { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.walkpace summary, .savedtrips summary { cursor: pointer; }
+.savedtrips { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.savedtrips ul { list-style: none; padding: 0; margin: 6px 0; }
+.savedtrips li { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px solid var(--line); }
+.savedtrips .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.walkpace .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }

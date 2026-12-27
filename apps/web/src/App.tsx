@@ -1,16 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Journey, JourneyQuery } from '@transit/engine';
+import { calibrationSummary, emptyCalibration, personalisedWalking, type CalibrationState, type Journey, type JourneyQuery, type MultiStopRequest, type MultiStopResult } from '@transit/engine';
 import {
   alertsForAll, alertsUrlFromLiveUrl, applyLiveToAll, effectLabel, fetchAlerts, fetchLive, fetchVehicles, liveRequestFor, vehiclesUrlFromLiveUrl, disruptionNote, journeyAlertNote, journeyLiveNote, journeyLiveSeverity, legLiveNote,
   replanDisrupted, safeAlertUrl, stripFeedPrefix,
   type AlertsResponse, type LiveAlert, type LiveResponse, type MatchedAlert, type ReplanResult, type VehiclesResponse,
 } from '@transit/realtime';
-import { estimateJourneyFare, formatFare, type PassengerType } from '@transit/fares';
+import { estimateJourneyFare, estimatePartyFare, formatFare, type PartyCounts, type PassengerType } from '@transit/fares';
 import { MapView } from './components/MapView';
 import { PlaceInput } from './components/PlaceInput';
-import { MODE_STYLE, routeChip, journeyVehicles, loadWalkRouter, matchNotes, vehicleMarkers, type Note } from '@transit/app-core';
+import { PartyPicker } from './components/PartyPicker';
+import { MultiStopPanel } from './components/MultiStopPanel';
+import {
+  MODE_STYLE, addSavedTrip, emptySavedTrips, findSameRoute, loadSavedTrips, persistSavedTrips, removeSavedTrip, renameSavedTrip, replanQuery,
+  type SavedTrip, type SavedTripsState,
+} from '@transit/app-core';
+import { indexedDbSavedTripsStore } from './lib/savedTripsStore';
+import { SavedTripsPanel } from './components/SavedTripsPanel';
+import { routeChip, journeyVehicles, loadWalkRouter, matchNotes, vehicleMarkers, type Note } from '@transit/app-core';
 import { VehiclePanel } from './components/VehiclePanel';
+import { NavigationPanel } from './components/NavigationPanel';
+import { WalkGuidancePanel } from './components/WalkGuidancePanel';
+import {
+  DEFAULT_WALK_LEARNING, learnFromWalk, loadCalibration, parseWalkLearningSettings, resetCalibration,
+  type NavReplan, type WalkLearningSettings, type WatchOutcome,
+} from '@transit/app-core';
 import { NotesPanel } from './components/NotesPanel';
+import { WalkPacePanel } from './components/WalkPacePanel';
+import { indexedDbCalibrationStore, indexedDbWalkSettings } from './lib/walkStore';
 import { indexedDbNotesStore } from './lib/notesStore';
 import type { PlaceGroup, PlaceHit } from '@transit/app-core';
 import { formatClock, formatDuration, formatRange, parseClock, sydneyNow } from '@transit/app-core';
@@ -49,6 +65,8 @@ export function App() {
   const [live, setLive] = useState<LiveResponse | null>(null);
   const [liveError, setLiveError] = useState('');
   const [passenger, setPassenger] = useState<PassengerType>('adult');
+  // Several people (M16): when set, every journey also gets a total for everyone.
+  const [party, setParty] = useState<PartyCounts | null>(null);
   // Dollars already charged today and this Opal week (Monday to Sunday), typed by the traveller, so the caps can apply. Blank = unknown.
   const [spentToday, setSpentToday] = useState('');
   const [spentWeek, setSpentWeek] = useState('');
@@ -57,6 +75,11 @@ export function App() {
   // Alternatives for a disrupted journey (re-planned from where the traveller would be when it goes wrong).
   const pending = useRef(new Map<number, (journeys: Journey[]) => void>());
   const asyncId = useRef(1_000_000);
+  // One place to one place, or a trip with several stops (M8). Several stops plan only when asked, and use the same start, date and time fields.
+  const [tripMode, setTripMode] = useState<'single' | 'multi'>('single');
+  const pendingMulti = useRef(new Map<number, { resolve: (r: { result: MultiStopResult; ms: number }) => void; reject: (e: Error) => void }>());
+  // The hop of a multi-stop trip the traveller tapped, drawn on the map.
+  const [multiHop, setMultiHop] = useState<Journey | null>(null);
   const [alternatives, setAlternatives] = useState<{ index: number; result: ReplanResult } | null>(null);
   const [altBusy, setAltBusy] = useState(false);
   const [altError, setAltError] = useState('');
@@ -68,13 +91,33 @@ export function App() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [notesError, setNotesError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // Saved trips (M15), kept in this browser only. `openedTrip` is the one just planned again, to say whether its own route is still there.
+  const [saved, setSaved] = useState<SavedTripsState>(emptySavedTrips);
+  const [savedMessage, setSavedMessage] = useState('');
+  const [openedTrip, setOpenedTrip] = useState<SavedTrip | null>(null);
+  // Personal walking pace (M7). The log and the switch live only in this browser. Learning is off until the traveller turns it on.
+  const [calibration, setCalibration] = useState<CalibrationState>(emptyCalibration);
+  const [walkSettings, setWalkSettings] = useState<WalkLearningSettings>(DEFAULT_WALK_LEARNING);
+  const [walkMessage, setWalkMessage] = useState('');
+  const calibrationRef = useRef(calibration);
+  const learnChain = useRef<Promise<void>>(Promise.resolve());
+  const postedWalks = useRef(0);
+  const walkSummary = useMemo(() => calibrationSummary(calibration), [calibration]);
+  const walkReference = useMemo(() => personalisedWalking({ summary: walkSummary }), [walkSummary]);
 
   useEffect(() => {
     const w = new Worker(new URL('./worker/planner.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (event: MessageEvent<WorkerOut>) => {
       const m = event.data;
       if (m.type === 'ready') { setGroups(m.groups); setStatus(`Timetable ready (${m.loadMs} ms). Data from Transport for NSW, CC BY.`); }
-      else if (m.type === 'journeys') {
+      else if (m.type === 'multistop') {
+        const waiting = pendingMulti.current.get(m.id);
+        if (waiting) { pendingMulti.current.delete(m.id); waiting.resolve({ result: m.result, ms: m.ms }); }
+      } else if (m.type === 'error' && m.id !== undefined && pendingMulti.current.has(m.id)) {
+        const waiting = pendingMulti.current.get(m.id)!;
+        pendingMulti.current.delete(m.id);
+        waiting.reject(new Error(m.message));
+      } else if (m.type === 'journeys') {
         const waiting = pending.current.get(m.id);
         if (waiting) { pending.current.delete(m.id); waiting(m.journeys); return; }
         if (m.id !== request.current) return;
@@ -88,11 +131,79 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    void loadCalibration(indexedDbCalibrationStore).then((state) => { calibrationRef.current = state; setCalibration(state); });
+    indexedDbWalkSettings.read().then((v) => setWalkSettings(parseWalkLearningSettings(v))).catch(() => { /* stays off */ });
+  }, []);
+
+  useEffect(() => { void loadSavedTrips(indexedDbSavedTripsStore).then(setSaved); }, []);
+
+  const commitSaved = async (next: SavedTripsState, ok: string): Promise<void> => {
+    const r = await persistSavedTrips(indexedDbSavedTripsStore, next);
+    setSaved(r.state);
+    setSavedMessage(r.saved ? ok : r.reason ?? 'The change could not be saved on this device.');
+  };
+  const saveTrip = (journey: Journey): void => {
     if (!from || !to) return;
+    const r = addSavedTrip(saved, { id: crypto.randomUUID(), origin: from, destination: to, plannedDate: date, plannedDepartAt: parseClock(time), journey, passenger });
+    if (!r.saved) { setSavedMessage(r.reason ?? 'Could not save the trip.'); return; }
+    void commitSaved(r.state, `Saved as "${r.trip!.name}". Open Saved trips to plan it again.`);
+  };
+  const openSavedTrip = (trip: SavedTrip, when: 'now' | 'same-time'): void => {
+    const q = replanQuery(trip, { kind: when });
+    setTripMode('single');
+    setOpenedTrip(trip);
+    setSavedMessage('');
+    setFrom({ name: trip.origin.name, lat: trip.origin.lat, lon: trip.origin.lon, modes: [], stopCount: 0 });
+    setTo({ name: trip.destination.name, lat: trip.destination.lat, lon: trip.destination.lon, modes: [], stopCount: 0 });
+    setDate(q.date);
+    setTime(`${String(Math.floor(q.departAt / 3600) % 24).padStart(2, '0')}:${String(Math.floor((q.departAt % 3600) / 60)).padStart(2, '0')}`);
+    if (trip.passenger) setPassenger(trip.passenger as PassengerType);
+  };
+  // Whether the opened trip's own route is among the journeys now shown; only while the same two places are still chosen.
+  const openedNote = useMemo(() => {
+    if (!openedTrip || !from || !to || journeys.length === 0) return '';
+    const same = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): boolean => a.lat === b.lat && a.lon === b.lon;
+    if (!same(from, openedTrip.origin) || !same(to, openedTrip.destination)) return '';
+    const i = findSameRoute(openedTrip, journeys);
+    return i === undefined ? `Your saved route "${openedTrip.name}" is not running in this search. These are the other ways.` : `Your saved route "${openedTrip.name}" is option ${i + 1} below.`;
+  }, [openedTrip, from, to, journeys]);
+
+  // Tell the planner when the learned pace changes, so later plans use it. The first, empty state needs no message.
+  useEffect(() => {
+    if (walkSummary.n === postedWalks.current) return;
+    postedWalks.current = walkSummary.n;
+    worker.current?.postMessage({ type: 'walking', summary: walkSummary } satisfies WorkerIn);
+  }, [walkSummary]);
+
+  const onWalkOutcome = (outcome: WatchOutcome): void => {
+    // One walk at a time, so two finishing together cannot both start from the same log.
+    learnChain.current = learnChain.current.then(async () => {
+      const result = await learnFromWalk(indexedDbCalibrationStore, calibrationRef.current, outcome);
+      calibrationRef.current = result.state;
+      setCalibration(result.state);
+      setWalkMessage(result.learned ? 'Learned from that walk.' : result.reason ?? '');
+    });
+  };
+  const toggleWalkLearning = (learn: boolean): void => {
+    const next = { learn };
+    setWalkSettings(next);
+    indexedDbWalkSettings.write(next).catch(() => setWalkMessage('The setting could not be saved on this device.'));
+  };
+  const forgetWalks = (): void => {
+    learnChain.current = learnChain.current.then(async () => {
+      try {
+        const empty = await resetCalibration(indexedDbCalibrationStore);
+        calibrationRef.current = empty; setCalibration(empty); setWalkMessage('Forgotten.');
+      } catch { setWalkMessage('Could not clear the saved pace on this device.'); }
+    });
+  };
+
+  useEffect(() => {
+    if (tripMode !== 'single' || !from || !to) return;
     request.current += 1;
     const message: WorkerIn = { type: 'plan', id: request.current, query: { origin: { ...from }, destination: { ...to }, date, departAt: parseClock(time) } };
     worker.current?.postMessage(message);
-  }, [from, to, date, time]);
+  }, [from, to, date, time, tripMode]);
 
   // Live data: ask the proxy about the trips in these journeys now, then every 30 s while the page is visible.
   useEffect(() => {
@@ -106,7 +217,7 @@ export function App() {
         const response = await fetchLive(LIVE_URL, journeys, planDate);
         if (!cancelled) { setLive(response); setLiveError(''); }
       } catch (e) {
-        if (!cancelled) setLiveError(`${e instanceof Error ? e.message : String(e)} Showing timetable times.`);
+        if (!cancelled) setLiveError(`Live data unavailable (${e instanceof Error ? e.message : String(e)}). Showing timetable times.`);
       }
     };
     void load();
@@ -127,7 +238,7 @@ export function App() {
         const response = await fetchAlerts(ALERTS_URL);
         if (!cancelled) { setAlertsResponse(response); setAlertsError(''); }
       } catch (e) {
-        if (!cancelled) setAlertsError(`${e instanceof Error ? e.message : String(e)} Showing no alerts.`);
+        if (!cancelled) setAlertsError(`Service alerts unavailable (${e instanceof Error ? e.message : String(e)}). Showing no alerts.`);
       }
     };
     void load();
@@ -191,6 +302,43 @@ export function App() {
       w.postMessage({ type: 'plan', id, query } satisfies WorkerIn);
     });
 
+  /**
+   * Plans a multi-stop trip in the worker. Free order over several stops can take many seconds, so the wait is long
+   * (2 minutes) and the main results are untouched. Resolves with the result, rejects on a planner error or a timeout.
+   */
+  const runMultiStop = (multiRequest: MultiStopRequest): Promise<{ result: MultiStopResult; ms: number }> =>
+    new Promise((resolve, reject) => {
+      const w = worker.current;
+      if (!w) return reject(new Error('Planner is not ready.'));
+      asyncId.current += 1;
+      const id = asyncId.current;
+      const timer = setTimeout(() => { pendingMulti.current.delete(id); reject(new Error('The planner took too long. Try fewer stops or turn off best order.')); }, 120_000);
+      pendingMulti.current.set(id, {
+        resolve: (r) => { clearTimeout(timer); resolve(r); },
+        reject: (e) => { clearTimeout(timer); reject(e); },
+      });
+      w.postMessage({ type: 'multistop', id, request: multiRequest } satisfies WorkerIn);
+    });
+
+  /** Navigation: plan the rest of the followed journey again from where and when the tracker says. */
+  const replanFromNavigation = (r: NavReplan): Promise<Journey[]> => {
+    const last = shown[picked]?.legs[shown[picked]!.legs.length - 1];
+    if (!last) return Promise.reject(new Error('No journey to plan again.'));
+    const isoDate = planDate.includes('-') ? planDate : `${planDate.slice(0, 4)}-${planDate.slice(4, 6)}-${planDate.slice(6, 8)}`;
+    return planAside({
+      origin: { lat: r.from.lat, lon: r.from.lon, name: r.from.name ?? 'Your position' },
+      destination: { lat: last.to.lat, lon: last.to.lon, name: last.to.name },
+      date: isoDate,
+      departAt: r.readyAtSec,
+    });
+  };
+
+  /** Navigation: the traveller chose one of the new options, so it becomes the only journey shown. */
+  const switchToJourney = (j: Journey): void => {
+    setJourneys([j]); setPicked(0);
+    setAlternatives(null); setAltPicked(null); setAltError('');
+  };
+
   const findAlternatives = async (index: number): Promise<void> => {
     const disrupted = shown[index];
     if (!disrupted || (!LIVE_URL && !SIMULATE_CANCEL) || altBusy) return;
@@ -232,6 +380,7 @@ export function App() {
     const spentThisWeekCents = cents(spentWeek);
     return shown.map((j) => (planDate ? estimateJourneyFare(j, { date: planDate, passenger, spentTodayCents, spentThisWeekCents }) : null));
   }, [shown, planDate, passenger, spentToday, spentWeek]);
+  const partyFares = useMemo(() => shown.map((j) => (party && planDate ? estimatePartyFare(j, { date: planDate }, party) : null)), [shown, planDate, party]);
 
   // With ?simulateAlert two made-up alerts are added for the selected journey, on top of any real ones.
   const effectiveAlerts = useMemo((): AlertsResponse | null => {
@@ -255,6 +404,13 @@ export function App() {
     [journeys, picked, alternatives, altPicked],
   );
 
+  // Where the tapped multi-stop hop starts and ends, for the map's two markers. Empty hops ("already there") have no ends.
+  const hopEnds = useMemo(() => {
+    const first = multiHop?.legs[0];
+    const last = multiHop?.legs[multiHop.legs.length - 1];
+    return { from: first ? { lat: first.from.lat, lon: first.from.lon } : null, to: last ? { lat: last.to.lat, lon: last.to.lon } : null };
+  }, [multiHop]);
+
   // The selected journey's vehicles joined to the response and to notes. The planned journey is used (its identity only changes on a new search).
   const legVehicles = useMemo(
     () => journeyVehicles(journeys[picked], vehiclesResponse, nowMs, typedSets),
@@ -273,26 +429,36 @@ export function App() {
       <aside>
         <h1>Sydney Transit Planner</h1>
         <p className="status"><a href="/data.html">Browse the timetable data</a></p>
+        <div className="modeswitch" role="group" aria-label="Trip type">
+          <button type="button" className={tripMode === 'single' ? 'on' : ''} aria-pressed={tripMode === 'single'} onClick={() => { setTripMode('single'); setMultiHop(null); }}>One destination</button>
+          <button type="button" className={tripMode === 'multi' ? 'on' : ''} aria-pressed={tripMode === 'multi'} onClick={() => setTripMode('multi')}>Several stops</button>
+        </div>
         <PlaceInput label="From" groups={groups} value={from} onChange={setFrom} />
-        <PlaceInput label="To" groups={groups} value={to} onChange={setTo} />
+        {tripMode === 'single' && <PlaceInput label="To" groups={groups} value={to} onChange={setTo} />}
         <div className="when">
           <label className="field"><span>Date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <label className="field"><span>Leave at</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         </div>
-        <label className="field"><span>Fare type</span>
-          <select value={passenger} onChange={(e) => setPassenger(e.target.value as PassengerType)}>
-            <option value="adult">Adult</option>
-            <option value="child">Child / Youth</option>
-            <option value="concession">Concession</option>
-            <option value="gold">Gold Opal (Senior / Pensioner)</option>
-          </select>
-        </label>
-        <div className="when">
-          <label className="field"><span>Spent today ($)</span><input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" value={spentToday} onChange={(e) => setSpentToday(e.target.value)} /></label>
-          <label className="field"><span>Spent this week ($)</span><input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" value={spentWeek} onChange={(e) => setSpentWeek(e.target.value)} /></label>
-        </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        <p className="status" aria-live="polite">{status}</p>
+        {tripMode === 'multi' && <MultiStopPanel groups={groups} origin={from} date={date} time={time} run={runMultiStop} onShowHop={setMultiHop} />}
+        {tripMode === 'single' && (
+          <>
+            <PartyPicker party={party} onChange={setParty} />
+            {!party && <label className="field"><span>Fare type</span>
+              <select value={passenger} onChange={(e) => setPassenger(e.target.value as PassengerType)}>
+                <option value="adult">Adult</option>
+                <option value="child">Child / Youth</option>
+                <option value="concession">Concession</option>
+                <option value="gold">Gold Opal (Senior / Pensioner)</option>
+              </select>
+            </label>}
+            {!party && <div className="when">
+              <label className="field"><span>Spent today ($)</span><input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" value={spentToday} onChange={(e) => setSpentToday(e.target.value)} /></label>
+              <label className="field"><span>Spent this week ($)</span><input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0" value={spentWeek} onChange={(e) => setSpentWeek(e.target.value)} /></label>
+            </div>}
+          </>
+        )}
+        {tripMode === 'single' && error && <p className="error" role="alert">{error}</p>}
+        <p className="status" aria-live="polite">{tripMode === 'single' || groups.length === 0 ? status : ''}</p>
         {LIVE_URL && live && <p className="status">Live data updated {new Date(live.fetchedAtMs).toLocaleTimeString()}. Contains data from Transport for NSW.</p>}
         {liveError && <p className="status">{liveError}</p>}
         {(ALERTS_URL || SIMULATE_ALERT) && effectiveAlerts && <p className="status">Service alerts (next 48 hours) updated {new Date(effectiveAlerts.fetchedAtMs).toLocaleTimeString()}{effectiveAlerts.feed.stale ? ' (older copy)' : ''}.{effectiveAlerts.truncated ? ' Only the most serious alerts are shown.' : ''}</p>}
@@ -303,13 +469,19 @@ export function App() {
         {SIMULATE_CANCEL && <p className="status live warn">Simulation: the first vehicle of the selected journey is pretended to be cancelled.</p>}
         {walkSource === 'device' && <p className="status">Walking paths are routed on this device from OpenStreetMap data (© OpenStreetMap contributors). Nothing is sent anywhere; a walk it cannot route is drawn as a straight line.</p>}
         {walkSource === 'remote' && <p className="status">Walking paths come from routing.openstreetmap.de, which receives the start and end of each walk you view.</p>}
+        <SavedTripsPanel trips={saved.trips} message={savedMessage} onOpen={openSavedTrip}
+          onRename={(t, n) => void commitSaved(renameSavedTrip(saved, t.id, n), 'Renamed.')} onDelete={(t) => void commitSaved(removeSavedTrip(saved, t.id), 'Deleted.')} />
+        {tripMode === 'single' && openedNote && <p className="status" aria-live="polite">{openedNote}</p>}
         <NotesPanel notes={notes} onSave={saveNote} onDelete={deleteNote} onImported={importedNotes} />
-        <ol className="journeys">
+        <WalkPacePanel settings={walkSettings} summary={walkSummary} message={walkMessage} onToggle={toggleWalkLearning} onReset={forgetWalks} />
+        {tripMode === 'single' && <NavigationPanel journey={shown[picked]} planDate={planDate} onReplan={replanFromNavigation} onSwitch={switchToJourney} learnWalks={walkSettings.learn} reference={walkReference} onWalkOutcome={onWalkOutcome} />}
+        {tripMode === 'single' && <WalkGuidancePanel journey={shown[picked]} />}
+        <ol className="journeys" hidden={tripMode === 'multi'}>
           {shown.map((j, i) => (
             <li key={i} className={i === picked ? 'on' : ''}>
               <button type="button" onClick={() => setPicked(i)}>
                 <strong>{formatClock(j.departSec)} → {formatClock(j.live && j.live.coverage !== 'none' ? j.live.arriveSec : j.arriveSec)}</strong>
-                <span>{formatDuration(j.durationSec)} · {j.transfers} change{j.transfers === 1 ? '' : 's'}{fares[i] && fares[i]!.parts.length > 0 ? ` · fare est. ${formatFare(fares[i]!)}${fares[i]!.airportFeeCents > 0 ? ' + airport fee' : ''}` : ''}</span>
+                <span>{formatDuration(j.durationSec)} · {j.transfers} change{j.transfers === 1 ? '' : 's'}{fares[i] && fares[i]!.parts.length > 0 ? ` · ${partyFares[i] ? `fare est. ${partyFares[i]!.display} for ${partyFares[i]!.people}` : `fare est. ${formatFare(fares[i]!)}`}${fares[i]!.airportFeeCents > 0 ? ' + airport fee' : ''}` : ''}</span>
                 {journeyLiveNote(j) && <span className={`live ${journeyLiveSeverity(j)}`}>{journeyLiveNote(j)}</span>}
                 {i === picked && noteCount(j) > 0 && <span className="status">{noteCount(j)} note{noteCount(j) === 1 ? '' : 's'} on this journey</span>}
                 {journeyAlertNote(shownAlerts[i]!) && <span className={`alertnote ${shownAlerts[i]!.severity}`}>{journeyAlertNote(shownAlerts[i]!)}</span>}
@@ -319,9 +491,21 @@ export function App() {
                     : <em key={k} className="chip" style={routeChip({ mode: leg.mode, shortName: leg.routeShortName, id: leg.routeId })}>{leg.routeShortName || MODE_STYLE[leg.mode].label}</em>)}
                 </span>
               </button>
-              {i === picked && fares[i] && fares[i]!.parts.length > 0 && (
+              {i === picked && partyFares[i] && fares[i] && fares[i]!.parts.length > 0 && (
+                <p className="status fare partyfare">
+                  Estimated Opal fare for {partyFares[i]!.people} {partyFares[i]!.people === 1 ? 'person' : 'people'}: {partyFares[i]!.display}.{' '}
+                  {partyFares[i]!.lines.map((l) => `${l.count} ${l.passenger === 'gold' ? 'Gold Opal' : l.passenger} at ${formatFare({ ...fares[i]!, uncertain: l.eachLowCents !== l.eachHighCents, lowCents: l.eachLowCents, highCents: l.eachHighCents, expectedCents: l.eachExpectedCents })} each`).join(', ')}.
+                  {partyFares[i]!.incomplete ? ' Part of the trip could not be priced.' : ''} Estimates from scheduled times.
+                </p>
+              )}
+              {i === picked && !partyFares[i] && fares[i] && fares[i]!.parts.length > 0 && (
                 <p className="status fare" title={fares[i]!.tableId}>
                   Estimated Opal fare {formatFare(fares[i]!)}{fares[i]!.capped ? ' (daily cap)' : ''}{fares[i]!.weeklyCapped ? ' (weekly cap)' : ''}. {fares[i]!.notes.slice(1).join(' ')} Based on the {fares[i]!.tableId.replace('nsw-opal-', '')} price list.
+                </p>
+              )}
+              {i === picked && fares[i] && !fares[i]!.complete && (
+                <p className="status fare">
+                  Fare not estimated for regional services. <a href="https://transportnsw.info/regional-travel/booking-information/regional-tickets" target="_blank" rel="noreferrer">Regional tickets</a>
                 </p>
               )}
               {i === picked && (
@@ -335,6 +519,7 @@ export function App() {
                   ))}
                 </ul>
               )}
+              {i === picked && <p><button type="button" onClick={() => saveTrip(j)}>Save this trip</button></p>}
               {i === picked && (
                 <VehiclePanel
                   items={legVehicles}
@@ -391,7 +576,9 @@ export function App() {
           ))}
         </ol>
       </aside>
-      <MapView journey={journey} origin={from} destination={to} vehicles={markers} />
+      {tripMode === 'single'
+        ? <MapView journey={journey} origin={from} destination={to} vehicles={markers} />
+        : <MapView journey={multiHop} origin={hopEnds.from ?? from} destination={hopEnds.to} vehicles={[]} />}
     </div>
   );
 }

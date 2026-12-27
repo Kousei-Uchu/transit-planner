@@ -110,23 +110,31 @@ Needs shared storage. Plan: Vercel functions + a free-tier hosted database (Post
 
 ## 10. Milestones
 
-- **M0 (now): engine proof.** Types, RAPTOR, tests on a synthetic network. Compile real TfNSW data. Measure load time and search time.
+Canonical list with status, specs and who set each priority: `docs/roadmap.md`. IDs below match it.
+
+- **M0 (now): engine proof.** Types, RAPTOR, tests on a synthetic network. Compile real TfNSW data. Measure load time and search time. Done (3 December 2026).
 - **M1:** web planner (map + results list). Compare against the TfNSW Trip Planner API.
-- **M2:** iOS app, dev build, same engine. Test on the oldest target iPhone.
+- **M2:** iOS app, dev build, same engine. Test on the oldest target iPhone. First cut built (v22); sidelined by the owner; not to be resumed, kept as a reference (owner, 8 December).
 - **M3:** live delays via Vercel function. Built in v23 (untested against real feeds, see `docs/live-delays.md`).
 - **M4:** fares (built, v27 and v28; see `docs/opal-fares.md`).
-- **M5a:** vehicle view and notes: live positions, occupancy, train car layout and facilities, per-vehicle notes (specified in `docs/vehicle-features.md`, v28; not built).
-- **M5b:** trip sharing: send a journey link (and optionally live location) with ETA and delays, by Messages, web or app (specified in `docs/trip-sharing.md`, v33, link style and domain decisions v34; not built).
-- **M5:** live navigation.
-- **M6:** reports.
-- **M7:** personalised walking.
-- **M8:** multi-stop optimisation (chained time-dependent searches).
+- **M5a:** vehicle view and notes: live positions, occupancy, train car layout and facilities, per-vehicle notes (specified in `docs/vehicle-features.md`, v28; web first slice built in v39).
+- **M5b:** trip sharing: send a journey link (and optionally live location) with ETA and delays, by Messages, web or app (specified in `docs/trip-sharing.md`, v33, link style and domain decisions v34; not built; deferred by the owner).
+- **M5:** live navigation (decision core v47, web screen v48).
+- **M5c:** walking guidance: progress, human-style turn-by-turn, crossing safety (`docs/walking-guidance.md`, v49; step 1 built in v50).
+- **M6:** reports. Deferred to way later, an "extras" feature (owner, 8 December).
+- **M7:** personalised walking. Owner's order after M5c: M8, iPhone app, M7, M6.
+- **M8:** multi-stop optimisation (chained time-dependent searches). First after M5c (owner, 8 December). Planner built in v62 (`docs/multi-stop.md`): exact up to 6 stops, an on-device heuristic up to 25; OR-Tools not used (Q30).
+- **M9:** native SwiftUI iPhone app, the owner's end goal (`docs/ios-native-swiftui.md`, v49). Interface first on the existing engine; Swift port of the engine delayed until closer to completion (owner, 8 December).
+- **M10:** road and cycling navigation, parts M10a to M10h (`docs/road-navigation.md`, v49; to-do list only).
+- **M11:** boating (`docs/marine-navigation.md`, v49; to-do list only).
+- **M12:** rideshares. **M13:** flights. Ideas only.
+- **M14:** music timed to the trip (`docs/music-sync.md`, v49; very last).
 
 ## 11. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Timetable too big or slow on old iPhones | Crop to Greater Sydney, benchmark first, move to binary format if needed |
+| Timetable too big or slow on old iPhones | Crop to Greater Sydney, benchmark first, move to binary format if needed; from v55 also adaptive loading by device (`docs/ios-native-swiftui.md` section 8) |
 | Straight-line walking is inaccurate | Add a walking graph file from OSM, then real transfers for big stations |
 | TfNSW terms or rate limits | Central cache function, record limits in Phase 0 |
 | Own RAPTOR has bugs | Tests, plus TfNSW Trip Planner API as comparison oracle |
@@ -135,7 +143,13 @@ Needs shared storage. Plan: Vercel functions + a free-tier hosted database (Post
 
 ## 12. Open questions
 
+The numbered register with answers is `docs/open-questions.md`. Of the four questions below, three are answered by the owner (1: iPhone 11; 3: offline is ideal but not important; 4: private for now, maybe public later). Question 2 (which modes in the first release) was answered on 8 December 2026 (v55): all TfNSW modes in Greater Sydney plus regional trains and coaches from the start (widened on 8 December, fifth round, to all modes of public transport) (`docs/ios-native-swiftui.md` section 8).
+
 1. Oldest iPhone and iOS version to support.
 2. Which modes in the first release (suggest all TfNSW modes, since RAPTOR handles them uniformly).
 3. Offline scope (suggest: whole Sydney timetable cached, live data when online).
 4. Whether the app ever goes public (decides the key and moderation work).
+
+## Platform rule (owner, 9 December 2026)
+
+The iPhone app is the main interface and is designed first; the web version comes second and has every feature too. No feature is missing from the iPhone app, and the web version never has something the iPhone app lacks, unless the owner explicitly says so. Features are built and tested on the web first where possible, because it needs no iPhone rebuild, then given their iPhone version in the same milestone. Shared logic stays in the TypeScript packages so both use it. See `docs/roadmap.md` section 5.

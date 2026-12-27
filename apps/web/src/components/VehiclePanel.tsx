@@ -80,8 +80,11 @@ export function VehiclePanel({ items, notes, serviceDate, onSetNumber, typedSetN
                 {view.present && view.fleet.found && <p className="status">Matched to {view.fleet.className} from the feed's model ({view.fleet.matchedOn}).</p>}
                 {view.present && !view.fleet.found && <p className="status">{view.fleet.message}</p>}
                 {view.setNumber && <p>Set {view.setNumber.value} <span className="status">({view.setNumber.source})</span></p>}
+                {view.identity && <p>{view.identity.label} {view.identity.value} <span className="status">({view.identity.source})</span></p>}
+                {view.modelDetail && <p className="status">{view.modelDetail}</p>}
                 {view.occupancyText && <p>Occupancy: {view.occupancyText} <span className="status">(whole vehicle, from the feed)</span></p>}
                 {view.airConditioning && <p className="status">{view.airConditioning}</p>}
+                {view.wheelchairText && <p className="status">{view.wheelchairText} (from the feed)</p>}
                 <p className="status">{view.position.text}</p>
                 {view.consist.length > 0 && (
                   <>

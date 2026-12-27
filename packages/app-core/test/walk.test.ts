@@ -54,6 +54,22 @@ describe('walking paths from the on-device graph', () => {
     expect(remoteFetch).not.toHaveBeenCalled();
   });
 
+  it('draws nothing between two platforms of one station, but routes the same walk between different stations', async () => {
+    vi.stubGlobal('fetch', remoteFetch);
+    setWalkRouter(new WalkRouter(buildWalkGraph(grid()).graph));
+    const from = at(0, 0), to = at(3, 4);
+    expect(await fetchWalk({ ...from, parentStopId: 'central' }, { ...to, parentStopId: 'central' })).toBeUndefined();
+    expect(await fetchWalk({ ...from, parentStopId: 'central' }, { ...to, parentStopId: 'town-hall' })).toBeDefined();
+    expect(remoteFetch).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing between two platforms of one station when the remote router would be used', async () => {
+    vi.stubGlobal('fetch', remoteFetch);
+    const from = at(0, 0), to = at(3, 4);
+    expect(await fetchWalk({ ...from, parentStopId: 'central' }, { ...to, parentStopId: 'central' })).toBeUndefined();
+    expect(remoteFetch).not.toHaveBeenCalled();
+  });
+
   it('draws nothing for very short walks', async () => {
     setWalkRouter(new WalkRouter(buildWalkGraph(grid()).graph));
     expect(await fetchWalk(at(1, 1), { lat: at(1, 1).lat + 0.0001, lon: at(1, 1).lon })).toBeUndefined();

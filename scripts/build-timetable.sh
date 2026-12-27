@@ -11,18 +11,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MODE_DIRS="data/gtfs/sydneytrains data/gtfs/metro data/gtfs/buses data/gtfs/ferries data/gtfs/lightrail-cbdse data/gtfs/lightrail-innerwest"
+MODE_DIRS="data/gtfs/sydneytrains data/gtfs/metro data/gtfs/buses data/gtfs/ferries data/gtfs/lightrail-cbdse data/gtfs/lightrail-innerwest data/gtfs/nswtrains"
 # Lower bounds, well under the 7 Dec 2026 real run (189,002 trips, 32,851 stops, 12,506 patterns, 24.5 MB bin).
 MIN_TRIPS=150000; MIN_STOPS=25000; MIN_PATTERNS=9000; MIN_BIN_BYTES=15000000; MAX_BIN_BYTES=80000000
 
 if [ "${SKIP_DOWNLOAD:-0}" != "1" ]; then
   bash scripts/fetch-gtfs.sh modes
+  # v124 (X4): regional feeds. NSW TrainLink is required below; regional buses are optional until their download has been seen to work.
+  bash scripts/fetch-gtfs.sh regional || echo "Warning: a regional feed failed to download" >&2
 fi
 
 dirs=""
 for d in $MODE_DIRS; do
   if [ -d "$d" ]; then dirs="$dirs $d"; else echo "Error: missing $d (a per-mode download failed)" >&2; exit 1; fi
 done
+if [ -f data/gtfs/regionbuses/stop_times.txt ]; then
+  dirs="$dirs data/gtfs/regionbuses"
+else
+  echo "Warning: building without regional buses" >&2
+fi
 # shellcheck disable=SC2086
 npm run compile-gtfs -- --out data/timetable.json $dirs | tee data/compile.log
 npm run pack-timetable -- data/timetable.json data/timetable.bin

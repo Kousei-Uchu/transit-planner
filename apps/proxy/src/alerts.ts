@@ -1,4 +1,4 @@
-import { effectSeverity, type AlertsResponse, type LiveAlert } from '@transit/realtime';
+import { ALERTS_FEED, effectSeverity, type AlertsResponse, type LiveAlert } from '@transit/realtime';
 import { decodeAlerts, type DecodedAlerts } from './decode-alerts';
 import { waitForSlot, type ProxyDeps } from './handler';
 
@@ -10,8 +10,8 @@ export const ALERTS_RETRY_BACKOFF_MS = 15_000;
 export const ALERTS_WINDOW_MS = 48 * 3600_000;
 export const MAX_ALERTS = 300;
 
-/** TfNSW: all modes in one call (docs/tfnsw-data-sources.md section 5). Not yet called with a key. */
-export const ALERTS_FEED = { id: 'alerts', path: '/v2/gtfs/alerts/all' } as const;
+/** TfNSW: all modes in one call (docs/tfnsw-data-sources.md section 5). Shared with the iPhone app through @transit/realtime (v72). */
+export { ALERTS_FEED };
 
 export interface AlertsState {
   entry?: { decoded: DecodedAlerts; fetchedAtMs: number };

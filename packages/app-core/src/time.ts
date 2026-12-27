@@ -28,3 +28,22 @@ export function sydneyNow(now: Date = new Date()): { date: string; time: string 
   const mins = Math.ceil(parseClock(`${hour}:${p.minute}`) / 300) * 5;
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${pad(Math.floor(mins / 60) % 24)}:${pad(mins % 60)}` };
 }
+
+/**
+ * The planner's clock for a journey planned on `planDate` (YYYY-MM-DD or YYYYMMDD): seconds since Sydney midnight of that
+ * date, counted past 86400 after midnight. This is the clock `trackJourney` expects. Whole seconds, whatever the device
+ * time zone. Returns undefined when `planDate` is not a valid date.
+ */
+export function serviceClockSec(planDate: string, now: Date = new Date()): number | undefined {
+  const m = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(planDate);
+  if (!m) return undefined;
+  const p: Record<string, string> = {};
+  for (const part of new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(now)) p[part.type] = part.value;
+  const hour = Number(p.hour === '24' ? '0' : p.hour);
+  const sinceMidnight = hour * 3600 + Number(p.minute) * 60 + Number(p.second);
+  // Whole days between the plan date and Sydney's today, using UTC dates so daylight saving cannot shift the count.
+  const days = Math.round((Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day)) - Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) / 86_400_000);
+  return days * 86400 + sinceMidnight;
+}
