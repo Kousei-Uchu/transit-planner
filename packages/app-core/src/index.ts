@@ -37,3 +37,4 @@ export * from './overpass';
 export * from './aidTypes';
 export * from './compactRoad';
 export * from './driveSteps';
+export * from './driveGuide';

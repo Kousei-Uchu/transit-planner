@@ -8,11 +8,12 @@ import {
   type AlertEffect, type AlertReason, type LiveAlert, type LiveResponse, type LiveTrip, type LiveVehicle,
 } from '@transit/realtime';
 import { cleanParty, describeParty, estimateJourneyFare, estimatePartyFare, formatFare, parseParty, type FareEstimate, type PartyFare, type PassengerType } from '@transit/fares';
-import { decodeRoadGraph, nearestCompactNode, routeCompact, type CompactRoadGraph } from '@transit/app-core/src/compactRoad';
+import { decodeRoadGraph, nearestCompactNode, routeCompact, type CompactRoadGraph, type CompactRoute } from '@transit/app-core/src/compactRoad';
 import { driveSteps, type DriveStep } from '@transit/app-core/src/driveSteps';
 import { NO_DRIVE_PREFS, type DrivePrefs } from '@transit/app-core/src/drivingPrefs';
 import { NSW_LICENCES, type LicenceId } from '@transit/app-core/src/licence';
-import { DEFAULT_TURN_COSTS, type RoadOptions } from '@transit/app-core/src/roadGraph';
+import { INITIAL_DRIVE_STATE, startDriveGuide, stepDriveGuide, tunnelRuns, type DriveGuide, type DriveGuideState, type DriveGuideView } from '@transit/app-core/src/driveGuide';
+import { DEFAULT_TOLL_FACTOR, DEFAULT_TURN_COSTS, type RoadOptions } from '@transit/app-core/src/roadGraph';
 import { buildGroups, searchGroups, type PlaceGroup, type PlaceHit } from '@transit/app-core/src/places';
 import { modeBit } from '@transit/app-core/src/modes';
 import { describeNav, trackJourney, type NavState, type ReplanReason } from '@transit/app-core/src/navigation';
@@ -72,7 +73,7 @@ export const DRIVE_SNAP_METRES = 500;
 
 /** One drive, or why there is none. `path` follows the roads from the first road point to the last. */
 export type BridgeDrive =
-  | { found: true; path: { lat: number; lon: number }[]; metres: number; seconds: number; tolledMetres: number; steps: DriveStep[]; ms: number }
+  | { found: true; path: { lat: number; lon: number }[]; metres: number; seconds: number; tolledMetres: number; steps: DriveStep[]; tunnels: [number, number][]; ms: number }
   | { found: false; reason: 'no-road-near-start' | 'no-road-near-end' | 'no-route' };
 
 export interface Bridge {
@@ -147,7 +148,9 @@ export interface Bridge {
   /**
    * Reads `roadgraph.bin` (`npm run build-roadgraph`; v168) for driving, replacing any loaded before. The bytes are used in place, so
    * they must not change afterwards. Replies with the file size. Then, with the timetable loaded as for every `call`:
-   * `routeDrive` {from, to, licence?, avoid? {toll?, motorway?, unsealed?: 'avoid' | 'never'}, trafficFactor?} replies with a `BridgeDrive`.
+   * `driveGuideStart` {} guides the last drive planned; `driveGuideStep` {lat, lon, accuracyM?, speedMps?, tSec | nowMs} gives a
+   * `DriveGuideView` for one fix; `driveGuideStop` {} ends it. To reroute, call `routeDrive` from the position, then start again.
+   * `routeDrive` {from, to, licence?, avoid? {toll?, motorway?, unsealed?: 'avoid' | 'never'}, trafficFactor?, heading?} replies with a `BridgeDrive`.
    * Times include the rough traffic factor. There are no turn-by-turn steps yet.
    */
   loadRoadGraph(bytes: Uint8Array): string;
@@ -377,6 +380,9 @@ export function createBridge(): Bridge {
   /** The walking router, and the walk being guided with its state (v93). Plain state, so Swift keeps nothing of its own. */
   let walkRouter: WalkRouter | undefined;
   let roadGraph: CompactRoadGraph | undefined;
+  /** The last drive planned, and the one being guided (v175). */
+  let lastDrive: { graph: CompactRoadGraph; route: CompactRoute; steps: DriveStep[] } | undefined;
+  let driveGuide: { guide: DriveGuide; state: DriveGuideState } | undefined;
   let walkGuide: { guide: WalkGuide; state: GuideState; preset: CrossingPreset; speedMps?: number; prefs?: CrossingPrefs } | undefined;
   /** The personal walking log (M7, v97) and the walks being timed on the journey being followed. Swift saves the log. */
   let pace: CalibrationState = emptyCalibration();
@@ -605,6 +611,7 @@ export function createBridge(): Bridge {
       need(isPoint(a.from) && isPoint(a.to), 'routeDrive: from and to need numeric lat and lon');
       need(a.licence === undefined || (typeof a.licence === 'string' && Object.prototype.hasOwnProperty.call(NSW_LICENCES, a.licence)), `routeDrive: licence must be one of ${Object.keys(NSW_LICENCES).join(', ')}`);
       need(a.trafficFactor === undefined || (Number.isFinite(a.trafficFactor) && (a.trafficFactor as number) > 0), 'routeDrive: trafficFactor must be more than 0');
+      need(a.heading === undefined || (Number.isFinite(a.heading) && (a.heading as number) >= 0 && (a.heading as number) <= 360), 'routeDrive: heading must be 0 to 360');
       need(a.avoid === undefined || (typeof a.avoid === 'object' && a.avoid !== null), 'routeDrive: avoid must be an object');
       const set: DrivePrefs['set'] = {};
       for (const [id, strength] of Object.entries((a.avoid ?? {}) as Record<string, unknown>)) {
@@ -615,6 +622,8 @@ export function createBridge(): Bridge {
       const options: RoadOptions = {
         drive: { ...NO_DRIVE_PREFS, set },
         turnCosts: DEFAULT_TURN_COSTS,
+        tollFactor: DEFAULT_TOLL_FACTOR,
+        ...(a.heading !== undefined ? { heading: a.heading as number } : {}),
         ...(a.licence !== undefined ? { licence: a.licence as LicenceId } : {}),
         ...(a.trafficFactor !== undefined ? { trafficFactor: a.trafficFactor as number } : {}),
       };
@@ -626,7 +635,31 @@ export function createBridge(): Bridge {
       if (end === undefined) return { found: false, reason: 'no-road-near-end' };
       const r = routeCompact(roadGraph!, start, end, options);
       if (!r) return { found: false, reason: 'no-route' };
-      return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, tolledMetres: r.tolledMetres, steps: driveSteps(roadGraph!, r), ms: Math.round(now() - t) };
+      const steps = driveSteps(roadGraph!, r);
+      lastDrive = { graph: roadGraph!, route: r, steps };
+      return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, tolledMetres: r.tolledMetres, steps, tunnels: tunnelRuns(roadGraph!, r), ms: Math.round(now() - t) };
+    },
+    driveGuideStart: () => {
+      need(lastDrive !== undefined, 'driveGuideStart: plan a drive first');
+      driveGuide = { guide: startDriveGuide(lastDrive!.graph, lastDrive!.route, lastDrive!.steps), state: INITIAL_DRIVE_STATE };
+      return {};
+    },
+    driveGuideStep: (a): DriveGuideView => {
+      need(driveGuide !== undefined, 'driveGuideStep: start a drive first');
+      need(Number.isFinite(a.lat) && Number.isFinite(a.lon), 'driveGuideStep: lat and lon must be numbers');
+      for (const k of ['accuracyM', 'speedMps'] as const) need(a[k] === undefined || (Number.isFinite(a[k]) && (a[k] as number) >= 0), `driveGuideStep: ${k} must be 0 or more`);
+      need(Number.isFinite(a.tSec) || Number.isFinite(a.nowMs), 'driveGuideStep: give tSec (steady clock seconds) or nowMs (ms since 1970)');
+      const out = stepDriveGuide(driveGuide!.guide, driveGuide!.state, {
+        lat: a.lat as number, lon: a.lon as number, tSec: Number.isFinite(a.tSec) ? (a.tSec as number) : (a.nowMs as number) / 1000,
+        ...(a.accuracyM !== undefined ? { accuracyM: a.accuracyM as number } : {}),
+        ...(a.speedMps !== undefined ? { speedMps: a.speedMps as number } : {}),
+      });
+      driveGuide!.state = out.state;
+      return out.view;
+    },
+    driveGuideStop: () => {
+      driveGuide = undefined;
+      return {};
     },
     walkPath: (a) => {
       // The footpath to draw for one walk. Empty when there is no graph or no sensible route: the map then keeps its straight line.

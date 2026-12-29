@@ -135,6 +135,21 @@ describe('compact road graph', () => {
     }
   });
 
+  it('takes a toll road only when it saves enough time', () => {
+    // A straight toll road and a free one about a tenth longer, at the same speed.
+    const g = buildCompactRoadGraph({
+      nodes: [{ id: 1, lat: 0, lon: 0 }, { id: 2, lat: 0, lon: 0.01 }, { id: 3, lat: 0, lon: 0.02 }, { id: 4, lat: 0.0046, lon: 0.01 }],
+      ways: [
+        { id: 1, nodes: [1, 2, 3], tags: { highway: 'primary', toll: 'yes' } },
+        { id: 2, nodes: [1, 4, 3], tags: { highway: 'primary' } },
+      ],
+    });
+    const a = nearestCompactNode(g, 0, 0, 1)!, b = nearestCompactNode(g, 0, 0.02, 1)!;
+    expect(routeCompact(g, a, b)!.tolledMetres).toBeGreaterThan(0);
+    expect(routeCompact(g, a, b, { tollFactor: 1.2 })!.tolledMetres).toBe(0);
+    expect(routeCompact(g, a, b, { tollFactor: 1.05 })!.tolledMetres).toBeGreaterThan(0);
+  });
+
   it('keeps names with letters outside ASCII, and reads from an unaligned buffer', () => {
     const file = encodeRoadGraph(buildCompactRoadGraph(town(3)));
     const shifted = new Uint8Array(file.length + 1);

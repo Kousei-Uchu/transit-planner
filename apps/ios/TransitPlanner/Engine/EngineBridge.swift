@@ -133,6 +133,10 @@ final class EngineBridge: @unchecked Sendable {
         try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadRoadGraph", data, extra: []))
     }
     func routeDrive(_ request: DriveRequest) async throws -> DriveResult { try await call("routeDrive", request) }
+    // Driving guidance (v175). Follows the last drive planned. No screen uses these yet.
+    func driveGuideStart() async throws { let _: [String: Bool] = try await call("driveGuideStart", [String: String]()) }
+    func driveGuideStep(_ fix: DriveFix) async throws -> DriveGuideView { try await call("driveGuideStep", fix) }
+    func driveGuideStop() async throws { let _: [String: Bool] = try await call("driveGuideStop", [String: String]()) }
     /// Hands `timetable.shapes.json` to the engine (v136), so the data browser maps can draw the real path.
     func loadShapes(_ data: Data) async throws -> ShapesLoad {
         try Self.decode(ShapesLoad.self, from: await invokeWithBytes("loadShapes", data, extra: []))

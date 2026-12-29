@@ -10,6 +10,10 @@ final class LocationFeed: NSObject, ObservableObject, CLLocationManagerDelegate 
         var lon: Double
         var accuracyM: Double
         var at: Date
+        /// Metres a second, when the phone knows it.
+        var speedMps: Double? = nil
+        /// Compass course in degrees, only while moving fast enough for it to mean something.
+        var courseDeg: Double? = nil
     }
 
     @Published private(set) var fix: Fix?
@@ -65,7 +69,9 @@ final class LocationFeed: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let last = locations.last, last.horizontalAccuracy >= 0 else { return }
-        let fix = Fix(lat: last.coordinate.latitude, lon: last.coordinate.longitude, accuracyM: last.horizontalAccuracy, at: last.timestamp)
+        let fix = Fix(lat: last.coordinate.latitude, lon: last.coordinate.longitude, accuracyM: last.horizontalAccuracy, at: last.timestamp,
+                      speedMps: last.speed >= 0 ? last.speed : nil,
+                      courseDeg: last.course >= 0 && last.speed > 2 ? last.course : nil)
         Task { @MainActor in self.fix = fix; self.problem = nil }
     }
 

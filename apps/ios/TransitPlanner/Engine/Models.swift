@@ -470,6 +470,8 @@ struct DriveRequest: Encodable {
     var licence: String? = nil
     var avoid: [String: String]? = nil
     var trafficFactor: Double? = nil
+    /// Compass course the car is on (v177), so a new route sets off that way.
+    var heading: Double? = nil
 }
 
 /// `found` false comes with a `reason`; otherwise the other fields are there.
@@ -481,7 +483,31 @@ struct DriveResult: Decodable, Hashable {
     var seconds: Double?
     var tolledMetres: Double?
     var steps: [DriveStep]?
+    /// Underground stretches (v176) as [first, last] indices into `path`.
+    var tunnels: [[Int]]?
     var ms: Int?
+}
+
+/// One position fix for driving guidance (v175). `tSec` is steady clock seconds.
+struct DriveFix: Encodable {
+    var lat: Double
+    var lon: Double
+    var tSec: Double
+    var accuracyM: Double? = nil
+    var speedMps: Double? = nil
+}
+
+/// What to show and say after a fix. `status` is "joining", "on_route", "off_route", "poor_signal" or "arrived".
+struct DriveGuideView: Decodable, Hashable {
+    var status: String
+    var leftM: Double
+    var secondsLeft: Double
+    /// Index into the planned drive's steps.
+    var nextStep: Int?
+    var nextStepM: Double?
+    var speech: String?
+    var inTunnel: Bool
+    var reroute: Bool
 }
 
 /// One turn-by-turn instruction. `kind` and `direction` choose the arrow; `text` is ready to show or speak.

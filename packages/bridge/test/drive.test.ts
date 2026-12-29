@@ -37,6 +37,17 @@ describe('bridge: driving', () => {
     expect(ask(b, { from, to, trafficFactor: 1 }).result.seconds).toBeLessThan(fast.seconds);
   });
 
+  it('guides the last drive planned', () => {
+    const b = ready();
+    expect(JSON.parse(b.call('driveGuideStart', '')).error.code).toBe('bad-args');
+    ask(b, { from, to });
+    expect(JSON.parse(b.call('driveGuideStart', '')).ok).toBe(true);
+    const step = JSON.parse(b.call('driveGuideStep', JSON.stringify({ ...from, tSec: 0 }))).result;
+    expect(step).toMatchObject({ status: 'on_route', reroute: false });
+    b.call('driveGuideStop', '');
+    expect(JSON.parse(b.call('driveGuideStep', JSON.stringify({ ...from, tSec: 1 }))).error.code).toBe('bad-args');
+  });
+
   it('says why there is no drive, and refuses bad arguments', () => {
     const b = ready();
     expect(ask(b, { from: { lat: 1, lon: 1 }, to }).result).toEqual({ found: false, reason: 'no-road-near-start' });

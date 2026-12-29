@@ -7,7 +7,7 @@
 import { COMPLICATED_AT, driveCost, junctionComplexity, NO_DRIVE_PREFS, type RoadPiece } from './drivingPrefs';
 import {
   DEFAULT_TRAFFIC_FACTOR, drivableWays, driveDirections, driveSeconds, haversine, placeFactor, PREFERRED_STREET_FACTOR, preferredSet, roadContext, ruleAllows, turnRules,
-  type OsmData, type OsmNode, type RoadOptions, type TurnCosts, type TurnRule,
+  type OsmData, type OsmNode, type RoadOptions, type TurnCosts, type TurnRule, TURN_BACK_SECONDS,
 } from './roadGraph';
 
 /** The road tags kept in the file. A driver's own tag rule on any other key will not match. */
@@ -16,7 +16,8 @@ export const KEPT_ROAD_TAGS = [
   'turn:lanes:forward', 'turn:lanes:backward', 'name', 'ref', 'destination', 'destination:ref', 'bridge', 'tunnel',
 ] as const;
 
-const SIGNALS = 1;
+/** Set in `nodeFlags` where there are traffic lights. */
+export const SIGNALS = 1;
 const COMPLICATED = 2;
 const ON_ROUNDABOUT = 4;
 const ROUNDABOUT_SIGNALS = 8;
@@ -326,15 +327,16 @@ function edgeReader(g: CompactRoadGraph, options: RoadOptions, preferred: Readon
     const s = per * g.edgeMetres[e]!;
     return g.nodeFlags[g.edgeTo[e]!]! & SIGNALS ? s + lights[t]! : s;
   };
+  const tollFactor = options.tollFactor ?? 1;
   const cost = (e: number): number => {
     const s = seconds(e);
-    if (!choosy && !placed) return s;
+    if (!choosy && !placed && tollFactor === 1) return s;
     const t = g.wayTags[g.edgeWay[e]! >>> 1]!;
     const to = g.edgeTo[e]!;
-    let c = s;
+    let c = g.tagSets[t]!.toll === 'yes' ? s * tollFactor : s;
     if (choosy) {
       const p = preference(t, to);
-      c = p.plus === Infinity ? Infinity : s * p.times + p.plus;
+      c = p.plus === Infinity ? Infinity : c * p.times + p.plus; // `c` rather than `s`, so the toll factor is kept
     }
     if (!placed) return c;
     const factor = placeFactor(g.latE7[to]! / E7, g.lonE7[to]! / E7, g.tagSets[t]!.name, options, preferred);
@@ -527,7 +529,15 @@ export function routeCompact(g: CompactRoadGraph, from: number, to: number, opti
       e = on;
     }
   };
-  for (let e = g.firstEdge[from]!; e < g.firstEdge[from + 1]!; e++) offer(e, 0, -1, from);
+  const turningBack = (e: number): number => {
+    if (options.heading === undefined) return 0;
+    const v = g.edgeTo[e]!;
+    const east = (g.lonE7[v]! - g.lonE7[from]!) * Math.cos((g.latE7[from]! / E7) * (Math.PI / 180));
+    const bearing = (Math.atan2(east, g.latE7[v]! - g.latE7[from]!) * 180) / Math.PI;
+    const off = Math.abs(((((bearing - options.heading) % 360) + 540) % 360) - 180);
+    return off > 120 ? TURN_BACK_SECONDS : 0;
+  };
+  for (let e = g.firstEdge[from]!; e < g.firstEdge[from + 1]!; e++) offer(e, turningBack(e), -1, from);
   let last = -1;
   while (open.size > 0) {
     const [key, e] = open.pop();

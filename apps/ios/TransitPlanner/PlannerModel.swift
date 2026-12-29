@@ -200,6 +200,17 @@ final class PlannerModel: ObservableObject {
         return try await engine.routeDrive(request)
     }
 
+    // Driving guidance (v176): follows the last drive planned.
+    func driveGuideStart() async throws {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        try await engine.driveGuideStart()
+    }
+    func driveGuideStep(_ fix: DriveFix) async throws -> DriveGuideView {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        return try await engine.driveGuideStep(fix)
+    }
+    func driveGuideStop() async { try? await engine?.driveGuideStop() }
+
     func search(_ text: String) async -> [PlaceHit] {
         guard let engine, text.count >= 2 else { return [] }
         return (try? await engine.searchPlaces(text)) ?? []

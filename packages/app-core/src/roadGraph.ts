@@ -83,7 +83,23 @@ export interface RoadOptions {
   preferStreets?: readonly string[];
   /** Driving on the compact graph: what turns cost when choosing a route. Undefined: nothing. */
   turnCosts?: TurnCosts;
+  /**
+   * Driving on the compact graph: what the time on a toll road is multiplied by when choosing a route (v174), so it is only taken
+   * when it saves real time. Not counted in the drive time shown. Undefined: tolls make no difference.
+   */
+  tollFactor?: number;
+  /**
+   * Driving on the compact graph: the compass course the car is already on, in degrees (v177). Setting off more than 120 degrees
+   * away from it costs {@link TURN_BACK_SECONDS}, so a new route does not start by asking for a U-turn when there is another way.
+   */
+  heading?: number;
 }
+
+/** Proposed, not tried in a car. */
+export const TURN_BACK_SECONDS = 120;
+
+/** A toll road has to save about a fifth of the time spent on it to be worth choosing. */
+export const DEFAULT_TOLL_FACTOR = 1.2;
 
 export interface AvoidArea {
   lat: number;

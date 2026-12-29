@@ -1,7 +1,7 @@
 import MapKit
 import SwiftUI
 
-/// Plans a drive between two places: route on a map, then the turn-by-turn steps (v173). No live guidance yet.
+/// Plans a drive between two places: route on a map, then the turn-by-turn steps (v173), with live guidance from there (v176).
 struct DriveScreen: View {
     @EnvironmentObject private var model: PlannerModel
     @State private var from: PlaceHit?
@@ -40,26 +40,39 @@ struct DriveScreen: View {
     private func routeSections(_ drive: DriveResult) -> some View {
         Section {
             Map(position: $camera) {
-                MapPolyline(coordinates: (drive.path ?? []).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                    .stroke(.blue, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                DriveRouteLine(drive: drive)
                 if let from { Marker(from.name, coordinate: CLLocationCoordinate2D(latitude: from.lat, longitude: from.lon)) }
                 if let to { Marker(to.name, coordinate: CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon)) }
             }
             .frame(height: 320)
             .listRowInsets(EdgeInsets())
             Text(summary(drive)).font(.headline)
+            if !(drive.tunnels ?? []).isEmpty { Text("Dashed line: tunnel").font(.footnote).foregroundStyle(.secondary) }
+            if let to {
+                NavigationLink("Start guidance") {
+                    DriveGuideScreen(drive: drive, to: to, avoid: avoidChoices).environmentObject(model)
+                }
+                .accessibilityIdentifier("startDriveButton")
+            }
         }
         Section("Steps") {
             ForEach(Array((drive.steps ?? []).enumerated()), id: \.offset) { _, step in
                 HStack(spacing: 12) {
-                    Image(systemName: symbol(step)).frame(width: 24)
+                    Image(systemName: DriveStyle.symbol(step)).frame(width: 24)
                     Text(step.text)
                     Spacer()
-                    Text(distance(step.metres)).font(.footnote).foregroundStyle(.secondary)
+                    Text(DriveStyle.distance(step.metres)).font(.footnote).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private var avoidChoices: [String: String] {
+        var avoid: [String: String] = [:]
+        if avoidTolls { avoid["toll"] = "avoid" }
+        if avoidMotorways { avoid["motorway"] = "avoid" }
+        return avoid
     }
 
     private func clear() {
@@ -72,9 +85,7 @@ struct DriveScreen: View {
         planning = true
         defer { planning = false }
         clear()
-        var avoid: [String: String] = [:]
-        if avoidTolls { avoid["toll"] = "avoid" }
-        if avoidMotorways { avoid["motorway"] = "avoid" }
+        let avoid = avoidChoices
         do {
             let drive = try await model.planDrive(DriveRequest(
                 from: .init(lat: from.lat, lon: from.lon), to: .init(lat: to.lat, lon: to.lon),
@@ -96,17 +107,20 @@ struct DriveScreen: View {
     }
 
     private func summary(_ drive: DriveResult) -> String {
-        var text = "\(Int(((drive.seconds ?? 0) / 60).rounded())) min, \(distance(drive.metres ?? 0))"
-        if let tolled = drive.tolledMetres, tolled > 0 { text += ", includes \(distance(tolled)) of toll road" }
+        var text = "\(Int(((drive.seconds ?? 0) / 60).rounded())) min, \(DriveStyle.distance(drive.metres ?? 0))"
+        if let tolled = drive.tolledMetres, tolled > 0 { text += ", includes \(DriveStyle.distance(tolled)) of toll road" }
         return text
     }
+}
 
-    private func distance(_ metres: Double) -> String {
+/// Wording and arrows shared by the planning and guidance screens.
+enum DriveStyle {
+    static func distance(_ metres: Double) -> String {
         if metres <= 0 { return "" }
         return metres >= 1000 ? String(format: "%.1f km", metres / 1000) : "\(Int((metres / 10).rounded()) * 10) m"
     }
 
-    private func symbol(_ step: DriveStep) -> String {
+    static func symbol(_ step: DriveStep) -> String {
         switch step.kind {
         case "depart": return "location.fill"
         case "arrive": return "flag.checkered"
@@ -117,6 +131,42 @@ struct DriveScreen: View {
             if direction.hasSuffix("left") { return direction.hasPrefix("slight") ? "arrow.up.left" : "arrow.turn.up.left" }
             if direction.hasSuffix("right") { return direction.hasPrefix("slight") ? "arrow.up.right" : "arrow.turn.up.right" }
             return "arrow.up"
+        }
+    }
+}
+
+/// The route on a map: solid above ground, dashed and paler in tunnels.
+struct DriveRouteLine: MapContent {
+    let drive: DriveResult
+
+    private struct Stretch: Identifiable {
+        var id: Int
+        var tunnel: Bool
+        var coordinates: [CLLocationCoordinate2D]
+    }
+
+    private var stretches: [Stretch] {
+        let points = (drive.path ?? []).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        var out: [Stretch] = []
+        var done = 0
+        func add(_ from: Int, _ to: Int, tunnel: Bool) {
+            if to > from { out.append(Stretch(id: from, tunnel: tunnel, coordinates: Array(points[from...to]))) }
+        }
+        for run in drive.tunnels ?? [] where run.count == 2 && run[0] >= done && run[1] < points.count {
+            add(done, run[0], tunnel: false)
+            add(run[0], run[1], tunnel: true)
+            done = run[1]
+        }
+        add(done, points.count - 1, tunnel: false)
+        return out
+    }
+
+    var body: some MapContent {
+        ForEach(stretches) { stretch in
+            MapPolyline(coordinates: stretch.coordinates)
+                .stroke(Color.blue.opacity(stretch.tunnel ? 0.65 : 1),
+                        style: StrokeStyle(lineWidth: 5, lineCap: stretch.tunnel ? .butt : .round, lineJoin: .round,
+                                           dash: stretch.tunnel ? [8, 6] : []))
         }
     }
 }

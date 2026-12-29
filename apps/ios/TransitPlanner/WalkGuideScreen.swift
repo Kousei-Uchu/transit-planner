@@ -71,6 +71,11 @@ final class WalkSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         // A built-in system sound, so no sound file is bundled. It follows the silent switch.
         if view.prompt?.chime == true { AudioServicesPlaySystemSound(1013) }
         guard speak, let words = view.speech, !words.isEmpty else { refreshSession(); return }
+        say(words)
+    }
+
+    /// Speaks one sentence. Driving guidance (v176) uses this too.
+    func say(_ words: String) {
         pending += 1
         refreshSession()
         let utterance = AVSpeechUtterance(string: words)
