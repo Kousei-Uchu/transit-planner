@@ -81,6 +81,8 @@ export interface RoadOptions {
   avoidAreas?: readonly AvoidArea[];
   /** Street names to favour: an edge on a way with one of these names costs 0.8 times as much (proposed). Compared ignoring case. */
   preferStreets?: readonly string[];
+  /** Driving on the compact graph: what turns cost when choosing a route. Undefined: nothing. */
+  turnCosts?: TurnCosts;
 }
 
 export interface AvoidArea {
@@ -150,17 +152,10 @@ function carMayUse(tags: Readonly<Record<string, string>>): boolean {
   return true;
 }
 
-/** Builds the graph for one mode. Every pair of neighbouring nodes in a way becomes an edge each way it may be used. */
-export function buildRoadGraph(data: OsmData, mode: RoadMode, options: RoadOptions = {}): RoadGraph {
-  const drive = options.drive ?? NO_DRIVE_PREFS;
-  const profile = options.cycle ?? DEFAULT_CYCLE_PROFILE;
-  const byId = new Map<number, OsmNode>();
-  for (const n of data.nodes) byId.set(n.id, n);
+export const drivableWays = (data: OsmData): OsmWay[] => data.ways.filter((w) => carMayUse(w.tags));
 
-  const preferred = new Set((options.preferStreets ?? []).map((n) => n.trim().toLowerCase()).filter((n) => n !== ''));
-  const usable = data.ways.filter((w) => (mode === 'drive' ? carMayUse(w.tags) : CYCLABLE.has(baseHighway(w.tags))));
-
-  // What each node touches, for roundabout exits and junction shapes.
+/** What each node touches, the roundabout each node sits on, and the shape of each junction. None of it depends on preferences. */
+export function roadContext(usable: readonly OsmWay[], byId: ReadonlyMap<number, OsmNode>, mode: RoadMode) {
   const touching = new Map<number, OsmWay[]>();
   for (const w of usable) for (const id of new Set(w.nodes)) (touching.get(id) ?? touching.set(id, []).get(id)!).push(w);
 
@@ -194,6 +189,94 @@ export function buildRoadGraph(data: OsmData, mode: RoadMode, options: RoadOptio
     }
     return { legs, signals: here.tags?.highway === 'traffic_signals', merges: 0 };
   };
+  return { roundabouts, junctionAt };
+}
+
+/** Which ways along a drawn segment a car may go: [forward, backward]. */
+export function driveDirections(tags: Readonly<Record<string, string>>): [boolean, boolean] {
+  const oneway = carOneway(tags);
+  return [oneway !== -1, oneway !== 1];
+}
+
+/** Seconds to drive one segment: the planned speed, the wait when it ends at lights, and the traffic factor. */
+export function driveSeconds(tags: Readonly<Record<string, string>>, metres: number, toSignals: boolean, options: RoadOptions): number {
+  const kmh = parseMaxspeed(tags.maxspeed) ?? DEFAULT_KMH[baseHighway(tags)] ?? 50;
+  const planKmh = options.licence ? licenceSpeedKmh(kmh, options.licence) : kmh;
+  const lights = toSignals && tags.junction !== 'roundabout' ? options.signalSeconds ?? DEFAULT_SIGNAL_SECONDS : 0;
+  return (metres / (planKmh / 3.6) + lights) * (options.trafficFactor ?? DEFAULT_TRAFFIC_FACTOR);
+}
+
+/**
+ * What a manoeuvre adds when choosing a route, in seconds (v172). It steers away from zig-zags and back lanes but is not counted
+ * in the drive time shown, which was calibrated without it. Used by the compact road graph only.
+ */
+export interface TurnCosts {
+  left: number;
+  /** Across oncoming traffic, so dearer than a left in Australia. */
+  right: number;
+  uturn: number;
+  /** Turning off a street into a lane. */
+  lane: number;
+}
+export const DEFAULT_TURN_COSTS: TurnCosts = { left: 5, right: 10, uturn: 60, lane: 30 };
+
+export const preferredSet = (options: RoadOptions): Set<string> =>
+  new Set((options.preferStreets ?? []).map((n) => n.trim().toLowerCase()).filter((n) => n !== ''));
+
+/** What the avoid areas and preferred streets do to an edge's cost; Infinity when it must not be used. */
+export function placeFactor(toLat: number, toLon: number, name: string | undefined, options: RoadOptions, preferred: ReadonlySet<string>): number {
+  let factor = 1;
+  for (const area of options.avoidAreas ?? []) {
+    if (haversine(area.lat, area.lon, toLat, toLon) > area.radiusMetres) continue;
+    if (area.strength === 'never') return Infinity;
+    factor = Math.max(factor, AVOID_AREA_FACTOR);
+  }
+  return preferred.has((name ?? '').trim().toLowerCase()) ? factor * PREFERRED_STREET_FACTOR : factor;
+}
+
+/** Turn restrictions, keyed `fromWayId|viaIndex`, for the nodes `indexOf` knows. */
+export function turnRules(data: OsmData, mode: RoadMode, indexOf: (nodeId: number) => number | undefined): Map<string, TurnRule> {
+  const rules = new Map<string, TurnRule>();
+  const restrictionKey = mode === 'drive' ? ['restriction', 'restriction:motorcar'] : ['restriction:bicycle'];
+  const exceptions = mode === 'drive' ? ['motorcar', 'motor_vehicle', 'vehicle'] : ['bicycle'];
+  for (const rel of data.relations ?? []) {
+    if (rel.tags.type !== 'restriction' && rel.tags.type !== 'restriction:bicycle') continue;
+    const kind = rel.tags.type === 'restriction:bicycle' ? rel.tags['restriction:bicycle'] ?? rel.tags.restriction : restrictionKey.map((k) => rel.tags[k]).find((v) => v);
+    if (!kind || (rel.tags.type === 'restriction:bicycle') !== (mode === 'cycle')) continue;
+    if ((rel.tags.except ?? '').split(';').some((x) => exceptions.includes(x.trim()))) continue;
+    const via = rel.members.filter((m) => m.role === 'via');
+    const fromWay = rel.members.find((m) => m.role === 'from' && m.type === 'way');
+    const toWay = rel.members.find((m) => m.role === 'to' && m.type === 'way');
+    if (via.length !== 1 || via[0]!.type !== 'node' || !fromWay || !toWay) continue;
+    const viaIndex = indexOf(via[0]!.ref);
+    if (viaIndex === undefined) continue;
+    const key = `${fromWay.ref}|${viaIndex}`;
+    const rule = rules.get(key) ?? { noTo: new Set<number>(), onlyTo: new Set<number>() };
+    if (kind.startsWith('no_')) rule.noTo.add(toWay.ref);
+    else if (kind.startsWith('only_')) rule.onlyTo.add(toWay.ref);
+    else continue;
+    rules.set(key, rule);
+  }
+  return rules;
+}
+
+/** Whether a rule lets a vehicle that arrived along `arriveWay` (from node `arriveFrom`) leave along `leaveWay` to `leaveTo`. */
+export function ruleAllows(rule: TurnRule, arriveWay: number, arriveFrom: number, leaveWay: number, leaveTo: number): boolean {
+  const uTurn = leaveWay === arriveWay && leaveTo === arriveFrom;
+  if (rule.noTo.has(leaveWay) && (leaveWay !== arriveWay || uTurn)) return false;
+  return rule.onlyTo.size === 0 || rule.onlyTo.has(leaveWay);
+}
+
+/** Builds the graph for one mode. Every pair of neighbouring nodes in a way becomes an edge each way it may be used. */
+export function buildRoadGraph(data: OsmData, mode: RoadMode, options: RoadOptions = {}): RoadGraph {
+  const drive = options.drive ?? NO_DRIVE_PREFS;
+  const profile = options.cycle ?? DEFAULT_CYCLE_PROFILE;
+  const byId = new Map<number, OsmNode>();
+  for (const n of data.nodes) byId.set(n.id, n);
+
+  const preferred = preferredSet(options);
+  const usable = mode === 'drive' ? drivableWays(data) : data.ways.filter((w) => CYCLABLE.has(baseHighway(w.tags)));
+  const { roundabouts, junctionAt } = roadContext(usable, byId, mode);
   const wantsJunctions = mode === 'drive' && (drive.set.complicated ?? 'off') !== 'off';
 
   const index = new Map<number, number>();
@@ -206,21 +289,18 @@ export function buildRoadGraph(data: OsmData, mode: RoadMode, options: RoadOptio
   const edges: { from: number; edge: Omit<RoadEdge, 'id' | 'from'> }[] = [];
 
   for (const w of usable) {
-    const oneway = mode === 'drive' ? carOneway(w.tags) : 0;
-    const kmh = parseMaxspeed(w.tags.maxspeed) ?? DEFAULT_KMH[baseHighway(w.tags)] ?? 50;
+    const [forwardOk, backwardOk] = mode === 'drive' ? driveDirections(w.tags) : [true, true];
     for (let i = 0; i + 1 < w.nodes.length; i++) {
       const a = byId.get(w.nodes[i]!);
       const b = byId.get(w.nodes[i + 1]!);
       if (!a || !b) continue;
       const metres = haversine(a.lat, a.lon, b.lat, b.lon);
       for (const backward of [false, true]) {
-        if (mode === 'drive' && (backward ? oneway === 1 : oneway === -1)) continue;
+        if (!(backward ? backwardOk : forwardOk)) continue;
         const [from, to] = backward ? [b, a] : [a, b];
         let edge: Omit<RoadEdge, 'id' | 'from'> | undefined;
         if (mode === 'drive') {
-          const planKmh = options.licence ? licenceSpeedKmh(kmh, options.licence) : kmh;
-          const lights = to.tags?.highway === 'traffic_signals' && w.tags.junction !== 'roundabout' ? options.signalSeconds ?? DEFAULT_SIGNAL_SECONDS : 0;
-          const seconds = (metres / (planKmh / 3.6) + lights) * (options.trafficFactor ?? DEFAULT_TRAFFIC_FACTOR);
+          const seconds = driveSeconds(w.tags, metres, to.tags?.highway === 'traffic_signals', options);
           const piece: RoadPiece = { tags: w.tags };
           const r = roundabouts.get(to.id);
           if (w.tags.junction === 'roundabout' && r) piece.roundabout = r;
@@ -233,13 +313,7 @@ export function buildRoadGraph(data: OsmData, mode: RoadMode, options: RoadOptio
           if (leg) edge = { to: idx(to.id), metres, seconds: leg.seconds, cost: leg.cost, wayId: w.id, ...(leg.walking ? { walking: true } : {}) };
         }
         if (edge) {
-          let factor = 1;
-          for (const area of options.avoidAreas ?? []) {
-            if (haversine(area.lat, area.lon, to.lat, to.lon) > area.radiusMetres) continue;
-            if (area.strength === 'never') { factor = Infinity; break; }
-            factor = Math.max(factor, AVOID_AREA_FACTOR);
-          }
-          if (factor !== Infinity && preferred.has((w.tags.name ?? '').trim().toLowerCase())) factor *= PREFERRED_STREET_FACTOR;
+          const factor = placeFactor(to.lat, to.lon, w.tags.name, options, preferred);
           if (factor === Infinity) continue;
           edge = { ...edge, cost: edge.cost * factor };
           edges.push({ from: idx(from.id), edge });
@@ -255,26 +329,7 @@ export function buildRoadGraph(data: OsmData, mode: RoadMode, options: RoadOptio
   let nextId = 0;
   for (const { from, edge } of edges) adj[from]!.push({ ...edge, id: nextId++, from });
 
-  const rules = new Map<string, TurnRule>();
-  const restrictionKey = mode === 'drive' ? ['restriction', 'restriction:motorcar'] : ['restriction:bicycle'];
-  const exceptions = mode === 'drive' ? ['motorcar', 'motor_vehicle', 'vehicle'] : ['bicycle'];
-  for (const rel of data.relations ?? []) {
-    if (rel.tags.type !== 'restriction' && rel.tags.type !== 'restriction:bicycle') continue;
-    const kind = rel.tags.type === 'restriction:bicycle' ? rel.tags['restriction:bicycle'] ?? rel.tags.restriction : restrictionKey.map((k) => rel.tags[k]).find((v) => v);
-    if (!kind || (rel.tags.type === 'restriction:bicycle') !== (mode === 'cycle')) continue;
-    if ((rel.tags.except ?? '').split(';').some((x) => exceptions.includes(x.trim()))) continue;
-    const via = rel.members.filter((m) => m.role === 'via');
-    const fromWay = rel.members.find((m) => m.role === 'from' && m.type === 'way');
-    const toWay = rel.members.find((m) => m.role === 'to' && m.type === 'way');
-    if (via.length !== 1 || via[0]!.type !== 'node' || !fromWay || !toWay) continue;
-    const key = `${fromWay.ref}|${index.get(via[0]!.ref) ?? -1}`;
-    if (key.endsWith('|-1')) continue;
-    const rule = rules.get(key) ?? { noTo: new Set<number>(), onlyTo: new Set<number>() };
-    if (kind.startsWith('no_')) rule.noTo.add(toWay.ref);
-    else if (kind.startsWith('only_')) rule.onlyTo.add(toWay.ref);
-    else continue;
-    rules.set(key, rule);
-  }
+  const rules = turnRules(data, mode, (id) => index.get(id));
   return { mode, rules, lat, lon, ids, adj };
 }
 
@@ -282,11 +337,7 @@ export function buildRoadGraph(data: OsmData, mode: RoadMode, options: RoadOptio
 /** Whether a vehicle that arrived along `arrive` may leave along `leave`. Going straight on along the same way is never a restricted turn; coming straight back is. */
 export function turnAllowed(graph: RoadGraph, arrive: RoadEdge, leave: RoadEdge): boolean {
   const rule = graph.rules.get(`${arrive.wayId}|${arrive.to}`);
-  if (!rule) return true;
-  const uTurn = leave.wayId === arrive.wayId && leave.to === arrive.from;
-  if (rule.noTo.has(leave.wayId) && (leave.wayId !== arrive.wayId || uTurn)) return false;
-  if (rule.onlyTo.size > 0 && !rule.onlyTo.has(leave.wayId)) return false;
-  return true;
+  return !rule || ruleAllows(rule, arrive.wayId, arrive.from, leave.wayId, leave.to);
 }
 
 export function nearestNode(graph: RoadGraph, lat: number, lon: number, maxMetres = 200): number | undefined {

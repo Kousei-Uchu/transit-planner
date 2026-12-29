@@ -35,3 +35,5 @@ export * from './sailing';
 export * from './marineSession';
 export * from './overpass';
 export * from './aidTypes';
+export * from './compactRoad';
+export * from './driveSteps';

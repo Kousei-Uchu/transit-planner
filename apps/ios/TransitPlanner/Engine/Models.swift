@@ -460,6 +460,43 @@ struct WalkGuideView: Decodable, Hashable {
 
 struct WalkGraphLoad: Decodable, Hashable { var bytes: Int }
 
+struct RoadGraphLoad: Decodable, Hashable { var bytes: Int }
+
+/// A drive to plan (v168). `avoid` takes "toll", "motorway" and "unsealed", each "avoid" or "never".
+struct DriveRequest: Encodable {
+    struct Point: Codable, Hashable { var lat: Double; var lon: Double }
+    var from: Point
+    var to: Point
+    var licence: String? = nil
+    var avoid: [String: String]? = nil
+    var trafficFactor: Double? = nil
+}
+
+/// `found` false comes with a `reason`; otherwise the other fields are there.
+struct DriveResult: Decodable, Hashable {
+    var found: Bool
+    var reason: String?
+    var path: [DriveRequest.Point]?
+    var metres: Double?
+    var seconds: Double?
+    var tolledMetres: Double?
+    var steps: [DriveStep]?
+    var ms: Int?
+}
+
+/// One turn-by-turn instruction. `kind` and `direction` choose the arrow; `text` is ready to show or speak.
+struct DriveStep: Decodable, Hashable {
+    var kind: String
+    var text: String
+    var direction: String?
+    var road: String
+    var exit: Int?
+    var lat: Double
+    var lon: Double
+    /// Driving distance from here to the next step.
+    var metres: Double
+}
+
 struct WalkGuideNextWalk: Decodable, Hashable { var next: WalkGuidable.Walk? }
 
 struct WalkGuideTestRequest: Encodable {

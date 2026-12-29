@@ -185,6 +185,21 @@ final class PlannerModel: ObservableObject {
         showNavigation = false
     }
 
+    private var roadGraphLoaded = false
+
+    /// Plans a drive (v173). The road graph is large, so it is read the first time a drive is asked for, not at launch.
+    func planDrive(_ request: DriveRequest) async throws -> DriveResult {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        if !roadGraphLoaded {
+            guard let url = Bundle.main.url(forResource: "roadgraph", withExtension: "bin") else {
+                throw BridgeError.scriptMissing("roadgraph.bin")
+            }
+            _ = try await engine.loadRoadGraph(Data(contentsOf: url, options: .mappedIfSafe))
+            roadGraphLoaded = true
+        }
+        return try await engine.routeDrive(request)
+    }
+
     func search(_ text: String) async -> [PlaceHit] {
         guard let engine, text.count >= 2 else { return [] }
         return (try? await engine.searchPlaces(text)) ?? []

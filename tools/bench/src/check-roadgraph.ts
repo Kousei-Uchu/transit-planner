@@ -8,25 +8,39 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildRoadGraph, nearestNode, overpassToOsm, routeRoad, type OverpassElement } from '../../../packages/app-core/src';
+import { buildRoadGraph, decodeRoadGraph, nearestCompactNode, nearestNode, overpassToOsm, routeCompact, routeRoad, type OverpassElement } from '../../../packages/app-core/src';
 
 const arg = (name: string, fallback: string): string => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : fallback;
 };
-const dir = arg('in', 'data/osm-roads');
-if (!existsSync(dir)) { console.error(`No ${dir}. Run: bash scripts/fetch-roads.sh`); process.exit(1); }
-const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
-if (files.length === 0) { console.error(`No .json tiles in ${dir}. Run: bash scripts/fetch-roads.sh`); process.exit(1); }
-
 const t0 = Date.now();
-const lists: OverpassElement[][] = [];
-for (const f of files) lists.push((JSON.parse(readFileSync(join(dir, f), 'utf8')) as { elements?: OverpassElement[] }).elements ?? []);
-const data = overpassToOsm(lists);
-console.log(`${files.length} tiles: ${data.nodes.length} nodes, ${data.ways.length} roads, ${data.relations?.length ?? 0} turn restrictions (${Math.round((Date.now() - t0) / 1000)} s)`);
-const graph = buildRoadGraph(data, 'drive');
-const edges = graph.adj.reduce((n, a) => n + a.length, 0);
-console.log(`graph: ${graph.ids.length} nodes, ${edges} directed edges, ${graph.rules.size} turn rules (${Math.round((Date.now() - t0) / 1000)} s)\n`);
+const secs = (): number => Math.round((Date.now() - t0) / 1000);
+// With --bin, route on the compact file the phone will load; without it, build the plain graph from the tiles.
+const bin = arg('bin', '');
+let snap: (lat: number, lon: number) => number | undefined;
+let route: (from: number, to: number) => { metres: number; seconds: number; tolledMetres: number } | undefined;
+if (bin) {
+  if (!existsSync(bin)) { console.error(`No ${bin}. Run: npm run build-roadgraph`); process.exit(1); }
+  const g = decodeRoadGraph(readFileSync(bin));
+  console.log(`${bin}: ${g.latE7.length} nodes, ${g.edgeTo.length} directed edges, ${g.rules.size} turn rules (${secs()} s)\n`);
+  snap = (lat, lon) => nearestCompactNode(g, lat, lon, 1000);
+  route = (from, to) => routeCompact(g, from, to);
+} else {
+  const dir = arg('in', 'data/osm-roads');
+  if (!existsSync(dir)) { console.error(`No ${dir}. Run: bash scripts/fetch-roads.sh`); process.exit(1); }
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+  if (files.length === 0) { console.error(`No .json tiles in ${dir}. Run: bash scripts/fetch-roads.sh`); process.exit(1); }
+  const lists: OverpassElement[][] = [];
+  for (const f of files) lists.push((JSON.parse(readFileSync(join(dir, f), 'utf8')) as { elements?: OverpassElement[] }).elements ?? []);
+  const data = overpassToOsm(lists);
+  console.log(`${files.length} tiles: ${data.nodes.length} nodes, ${data.ways.length} roads, ${data.relations?.length ?? 0} turn restrictions (${secs()} s)`);
+  const graph = buildRoadGraph(data, 'drive');
+  const edges = graph.adj.reduce((n, a) => n + a.length, 0);
+  console.log(`graph: ${graph.ids.length} nodes, ${edges} directed edges, ${graph.rules.size} turn rules (${secs()} s)\n`);
+  snap = (lat, lon) => nearestNode(graph, lat, lon, 1000);
+  route = (from, to) => routeRoad(graph, from, to);
+}
 
 type Place = [string, number, number];
 const P: Record<string, Place> = {
@@ -44,16 +58,18 @@ const TRIPS: [string, string, number][] = [
 let bad = 0;
 for (const [a, b, approx] of TRIPS) {
   const A = P[a]!; const B = P[b]!;
-  const from = nearestNode(graph, A[1], A[2], 1000); const to = nearestNode(graph, B[1], B[2], 1000);
+  const from = snap(A[1], A[2]); const to = snap(B[1], B[2]);
   const label = `${A[0]} to ${B[0]}`.padEnd(30);
   if (from === undefined || to === undefined) { console.log(`${label} NO ROAD NODE within 1 km of ${from === undefined ? A[0] : B[0]} (is that area downloaded?)`); bad++; continue; }
-  const r = routeRoad(graph, from, to);
+  const started = Date.now();
+  const r = route(from, to);
+  const took = Date.now() - started;
   if (!r) { console.log(`${label} NO ROUTE`); bad++; continue; }
   const km = r.metres / 1000; const min = r.seconds / 60; const kmh = km / (min / 60);
   const off = Math.abs(km - approx) / approx;
   const flag = kmh < 12 || kmh > 90 || off > 0.4 ? 'CHECK' : 'ok';
   if (flag === 'CHECK') bad++;
-  console.log(`${label} ${km.toFixed(1).padStart(5)} km  ${min.toFixed(0).padStart(3)} min  ${kmh.toFixed(0).padStart(3)} km/h  tolled ${(r.tolledMetres / 1000).toFixed(1)} km  (approx ${approx} km)  ${flag}`);
+  console.log(`${label} ${km.toFixed(1).padStart(5)} km  ${min.toFixed(0).padStart(3)} min  ${kmh.toFixed(0).padStart(3)} km/h  tolled ${(r.tolledMetres / 1000).toFixed(1)} km  (approx ${approx} km)  ${flag}  [${took} ms]`);
 }
 console.log(bad === 0 ? '\nAll trips routed and look plausible. Now compare a few with a map app.' : `\n${bad} trip(s) need a look.`);
 process.exit(bad === 0 ? 0 : 1);

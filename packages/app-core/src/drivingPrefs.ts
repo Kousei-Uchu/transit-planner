@@ -69,6 +69,8 @@ export interface RoadPiece {
   roundabout?: { exits: number; signals: boolean };
   /** The junction this piece enters. */
   junction?: JunctionShape;
+  /** Already scored by the caller (the compact road file stores it); used instead of `junction` when set. */
+  complicated?: boolean;
 }
 
 const UNSEALED = new Set(['unpaved', 'gravel', 'fine_gravel', 'compacted', 'dirt', 'earth', 'ground', 'sand', 'mud', 'grass']);
@@ -103,7 +105,8 @@ export function driveCost(piece: RoadPiece, seconds: number, prefs: DrivePrefs):
       .filter((r) => piece.tags[r.key] !== undefined && (r.value === undefined || piece.tags[r.key] === r.value))
       .map((r) => r.strength),
   ];
-  const hard = piece.junction && junctionComplexity(piece.junction) >= COMPLICATED_AT ? (prefs.set.complicated ?? 'off') : 'off';
+  const complicated = piece.complicated ?? (piece.junction !== undefined && junctionComplexity(piece.junction) >= COMPLICATED_AT);
+  const hard = complicated ? (prefs.set.complicated ?? 'off') : 'off';
   if (hard === 'never' || strengths.includes('never')) return Infinity;
   const junctionSec = hard === 'avoid' ? AVOID_JUNCTION_SEC : 0;
   if (!strengths.includes('avoid')) return seconds + junctionSec;

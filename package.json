@@ -41,6 +41,7 @@
     "fetch-timetable": "bash scripts/fetch-timetable.sh",
     "fetch-roads": "bash scripts/fetch-roads.sh",
     "check-maritime": "tsx tools/bench/src/check-maritime.ts",
+    "build-roadgraph": "NODE_OPTIONS=--max-old-space-size=8192 tsx tools/bench/src/build-roadgraph.ts",
     "check-roadgraph": "NODE_OPTIONS=--max-old-space-size=8192 tsx tools/bench/src/check-roadgraph.ts",
     "build-walkgraph": "NODE_OPTIONS=--max-old-space-size=8192 tsx tools/bench/src/build-walkgraph.ts",
     "check-walkgraph": "tsx tools/bench/src/check-walkgraph.ts",

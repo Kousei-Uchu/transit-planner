@@ -127,6 +127,12 @@ final class EngineBridge: @unchecked Sendable {
     func loadWalkGraph(_ data: Data) async throws -> WalkGraphLoad {
         try Self.decode(WalkGraphLoad.self, from: await invokeWithBytes("loadWalkGraph", data, extra: []))
     }
+    // Driving (v168). No screen uses these yet.
+    /// Hands `roadgraph.bin` to the engine once.
+    func loadRoadGraph(_ data: Data) async throws -> RoadGraphLoad {
+        try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadRoadGraph", data, extra: []))
+    }
+    func routeDrive(_ request: DriveRequest) async throws -> DriveResult { try await call("routeDrive", request) }
     /// Hands `timetable.shapes.json` to the engine (v136), so the data browser maps can draw the real path.
     func loadShapes(_ data: Data) async throws -> ShapesLoad {
         try Self.decode(ShapesLoad.self, from: await invokeWithBytes("loadShapes", data, extra: []))

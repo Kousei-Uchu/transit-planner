@@ -26,6 +26,11 @@ if [ -f "$SH" ]; then cp "$SH" TransitPlanner/Resources/timetable.shapes.json; e
 WG="$ROOT/data/walkgraph.bin"
 if [ -f "$WG" ]; then cp "$WG" TransitPlanner/Resources/walkgraph.bin; echo "Walking graph: $WG ($(du -h "$WG" | cut -f1))"; else echo "No data/walkgraph.bin: the app will have no walking directions."; fi
 
+# The driving road graph, if there is one (npm run build-roadgraph). Optional.
+RG="$ROOT/data/roadgraph.bin"
+rm -f TransitPlanner/Resources/roadgraph.bin
+if [ -f "$RG" ]; then cp "$RG" TransitPlanner/Resources/roadgraph.bin; echo "Road graph: $RG ($(du -h "$RG" | cut -f1))"; else echo "No data/roadgraph.bin: no driving routes."; fi
+
 command -v xcodegen >/dev/null || { echo "XcodeGen is not installed: brew install xcodegen, then run this again"; exit 1; }
 xcodegen generate
 echo "Open apps/ios/TransitPlanner.xcodeproj in Xcode."

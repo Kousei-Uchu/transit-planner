@@ -37,6 +37,11 @@ struct PlannerView: View {
                     .accessibilityIdentifier("savedButton")
             }
             ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { DriveScreen() } label: { Image(systemName: "car") }
+                    .accessibilityLabel("Drive")
+                    .accessibilityIdentifier("driveButton")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showSettings = true } label: { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
                     .accessibilityIdentifier("settingsButton")
