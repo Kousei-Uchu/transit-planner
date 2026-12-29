@@ -133,6 +133,8 @@ final class EngineBridge: @unchecked Sendable {
         try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadRoadGraph", data, extra: []))
     }
     func routeDrive(_ request: DriveRequest) async throws -> DriveResult { try await call("routeDrive", request) }
+    func tollRequest(_ request: TollRequest) async throws -> TollBody { try await call("tollRequest", request) }
+    func tollRead(_ reply: TollReply) async throws -> DriveToll { try await call("tollRead", reply) }
     // Driving guidance (v175). Follows the last drive planned. No screen uses these yet.
     func driveGuideStart() async throws { let _: [String: Bool] = try await call("driveGuideStart", [String: String]()) }
     func driveGuideStep(_ fix: DriveFix) async throws -> DriveGuideView { try await call("driveGuideStep", fix) }

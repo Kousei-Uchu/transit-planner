@@ -33,7 +33,7 @@ const P = {
   'Town Hall': [-33.8731, 151.2065], Parramatta: [-33.815, 151.001], Liverpool: [-33.9246, 150.924], Hornsby: [-33.7027, 151.0993],
   'Manly Wharf': [-33.7993, 151.2859], 'Bondi Beach': [-33.8915, 151.2767],
 };
-for (const [title, avoid] of [['No preferences', undefined], ['\nAvoiding tolls and motorways', { toll: 'avoid', motorway: 'avoid' }]]) {
+for (const [title, avoid] of [['No preferences', undefined], ['\nAvoiding tolls', { toll: 'avoid' }], ['\nAvoiding tolls and motorways', { toll: 'avoid', motorway: 'avoid' }]]) {
   console.log(title);
   for (const [a, b] of [['Town Hall', 'Bondi Beach'], ['Town Hall', 'Parramatta'], ['Town Hall', 'Manly Wharf'], ['Liverpool', 'Town Hall'], ['Hornsby', 'Town Hall']]) {
     const at = (n) => ({ lat: P[n][0], lon: P[n][1] });

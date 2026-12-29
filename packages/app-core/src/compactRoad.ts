@@ -6,7 +6,7 @@
  */
 import { COMPLICATED_AT, driveCost, junctionComplexity, NO_DRIVE_PREFS, type RoadPiece } from './drivingPrefs';
 import {
-  DEFAULT_TRAFFIC_FACTOR, drivableWays, driveDirections, driveSeconds, haversine, placeFactor, PREFERRED_STREET_FACTOR, preferredSet, roadContext, ruleAllows, turnRules,
+  DEFAULT_SIGNAL_SECONDS, DEFAULT_TRAFFIC_FACTOR, drivableWays, driveDirections, driveSeconds, haversine, placeFactor, PREFERRED_STREET_FACTOR, preferredSet, roadContext, ruleAllows, turnRules,
   type OsmData, type OsmNode, type RoadOptions, type TurnCosts, type TurnRule, TURN_BACK_SECONDS,
 } from './roadGraph';
 
@@ -134,11 +134,15 @@ export function buildCompactRoadGraph(data: OsmData): CompactRoadGraph {
   return g;
 }
 
-/** Least seconds for every edge: posted speed, no lights, no traffic. */
+/** Least seconds for every edge: posted speed, the wait at traffic lights (v181), no traffic. */
 function baseSeconds(g: CompactRoadGraph): Float64Array {
   const perMetre = g.tagSets.map((tags) => driveSeconds(tags, 1000, false, { trafficFactor: 1 }) / 1000);
   const out = new Float64Array(g.edgeTo.length);
-  for (let e = 0; e < out.length; e++) out[e] = perMetre[g.wayTags[g.edgeWay[e]! >>> 1]!]! * g.edgeMetres[e]!;
+  const lights = g.tagSets.map((tags) => driveSeconds(tags, 0, true, { trafficFactor: 1 }));
+  for (let e = 0; e < out.length; e++) {
+    const t = g.wayTags[g.edgeWay[e]! >>> 1]!;
+    out[e] = perMetre[t]! * g.edgeMetres[e]! + (g.nodeFlags[g.edgeTo[e]!]! & SIGNALS ? lights[t]! : 0);
+  }
   return out;
 }
 
@@ -426,7 +430,8 @@ function fastestPerMetre(g: CompactRoadGraph, options: RoadOptions): number {
 function costLeft(g: CompactRoadGraph, from: number, to: number, options: RoadOptions, preferred: ReadonlySet<string>): (v: number) => number {
   // The most a cost can fall below the posted-speed time: less traffic than assumed, and a favourite street's discount.
   const scale = (options.trafficFactor ?? DEFAULT_TRAFFIC_FACTOR) * (preferred.size > 0 ? PREFERRED_STREET_FACTOR : 1) * 0.999;
-  const marks = g.landmarks;
+  // The landmarks count the usual wait at lights, so a search set to wait less cannot use them.
+  const marks = (options.signalSeconds ?? DEFAULT_SIGNAL_SECONDS) >= DEFAULT_SIGNAL_SECONDS ? g.landmarks : undefined;
   if (!marks) {
     const perMetre = fastestPerMetre(g, options) * scale; // 0.999 covers rounding in the stored lengths and coordinates.
     const lat = g.latE7[to]! / E7, lon = g.lonE7[to]! / E7;

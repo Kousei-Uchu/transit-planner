@@ -3,7 +3,7 @@ import Security
 
 /// Downloads TfNSW's GTFS-realtime feeds straight from the phone with the person's own API key (docs/ios-native-swiftui.md 7.2,
 /// option B). The key lives only in the Keychain and is sent only to api.transport.nsw.gov.au. Nothing about the person or the
-/// journey is sent: a feed is the same download for everyone.
+/// journey is sent with a feed: it is the same download for everyone. Toll prices are the exception (see `tollMatch`).
 enum LiveError: LocalizedError, Equatable {
     case noKey
     case rejected
@@ -33,6 +33,26 @@ struct LiveClient {
         request.setValue("apikey \(key.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
         request.setValue("application/x-google-protobuf", forHTTPHeaderField: "Accept")
         return request
+    }
+
+    /// Prices a route's tolls (v178). Unlike the feeds this sends part of the journey, the route itself, so it runs only when asked.
+    func tollMatch(body: String, key: String) async throws -> String {
+        guard var request = Self.request(path: "/v2/roads/toll_calc/match", key: key) else { throw LiveError.network("Bad address") }
+        request.httpMethod = "POST"
+        request.httpBody = Data(body.utf8)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 401 || status == 403 { throw LiveError.rejected }
+            guard (200..<300).contains(status) else { throw LiveError.http(status) }
+            return String(decoding: data, as: UTF8.self)
+        } catch let error as LiveError {
+            throw error
+        } catch {
+            throw LiveError.network(error.localizedDescription)
+        }
     }
 
     func fetch(path: String, key: String) async throws -> Data {

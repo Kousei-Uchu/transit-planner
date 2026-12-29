@@ -11,6 +11,8 @@ struct DriveScreen: View {
     @State private var result: DriveResult?
     @State private var problem: String?
     @State private var planning = false
+    @State private var toll: String?
+    @State private var pricing = false
     @State private var camera: MapCameraPosition = .automatic
 
     var body: some View {
@@ -47,6 +49,13 @@ struct DriveScreen: View {
             .frame(height: 320)
             .listRowInsets(EdgeInsets())
             Text(summary(drive)).font(.headline)
+            if let toll {
+                Text(toll)
+            } else {
+                Button(pricing ? "Getting toll price..." : "Get toll price") { Task { await price(drive) } }
+                    .disabled(pricing)
+                Text("Sends this route to Transport for NSW.").font(.footnote).foregroundStyle(.secondary)
+            }
             if !(drive.tunnels ?? []).isEmpty { Text("Dashed line: tunnel").font(.footnote).foregroundStyle(.secondary) }
             if let to {
                 NavigationLink("Start guidance") {
@@ -78,6 +87,7 @@ struct DriveScreen: View {
     private func clear() {
         result = nil
         problem = nil
+        toll = nil
     }
 
     private func plan() async {
@@ -96,6 +106,29 @@ struct DriveScreen: View {
         } catch {
             problem = error.localizedDescription
         }
+    }
+
+    private func price(_ drive: DriveResult) async {
+        pricing = true
+        defer { pricing = false }
+        do {
+            let answer = try await model.tollPrice(path: drive.path ?? [])
+            guard result == drive else { return } // the route changed while waiting
+            toll = tollText(answer)
+        } catch {
+            guard result == drive else { return }
+            // The shared message for a missing key talks about live times.
+            toll = (error as? LiveError) == .noKey ? "Add your Transport for NSW key in Settings to get toll prices." : error.localizedDescription
+        }
+    }
+
+    private func tollText(_ toll: DriveToll) -> String {
+        guard toll.found, let low = toll.minCents, let high = toll.maxCents else { return "No toll price came back." }
+        let money = { (cents: Int) in String(format: "$%.2f", Double(cents) / 100) }
+        var text = "Tolls if you leave now: " + (low == high ? money(low) : "\(money(low)) to \(money(high))")
+        if toll.harbour == "unknown" { text += ", plus the harbour toll" }
+        if toll.unsure == true { text += " (uncertain: the route matched poorly)" }
+        return text
     }
 
     private func reason(_ code: String?) -> String {

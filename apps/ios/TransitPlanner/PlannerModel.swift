@@ -209,6 +209,20 @@ final class PlannerModel: ObservableObject {
         guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
         return try await engine.driveGuideStep(fix)
     }
+    /// Asks TfNSW what a drive's tolls cost if it left now.
+    func tollPrice(path: [DriveRequest.Point]) async throws -> DriveToll {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        guard let key = KeyStore.load() else { throw LiveError.noKey }
+        let now = Date()
+        let body = try await engine.tollRequest(TollRequest(points: path, departureTime: ISO8601DateFormatter().string(from: now))).body
+        let reply = try await LiveClient().tollMatch(body: body, key: key)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: now)
+        let date = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+        return try await engine.tollRead(TollReply(reply: reply, points: path, date: date, minutes: c.hour! * 60 + c.minute!))
+    }
+
     func driveGuideStop() async { try? await engine?.driveGuideStop() }
 
     func search(_ text: String) async -> [PlaceHit] {

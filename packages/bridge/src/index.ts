@@ -13,6 +13,7 @@ import { driveSteps, type DriveStep } from '@transit/app-core/src/driveSteps';
 import { NO_DRIVE_PREFS, type DrivePrefs } from '@transit/app-core/src/drivingPrefs';
 import { NSW_LICENCES, type LicenceId } from '@transit/app-core/src/licence';
 import { INITIAL_DRIVE_STATE, startDriveGuide, stepDriveGuide, tunnelRuns, type DriveGuide, type DriveGuideState, type DriveGuideView } from '@transit/app-core/src/driveGuide';
+import { readDriveToll, tollMatchBody } from '@transit/app-core/src/driveToll';
 import { DEFAULT_TOLL_FACTOR, DEFAULT_TURN_COSTS, type RoadOptions } from '@transit/app-core/src/roadGraph';
 import { buildGroups, searchGroups, type PlaceGroup, type PlaceHit } from '@transit/app-core/src/places';
 import { modeBit } from '@transit/app-core/src/modes';
@@ -638,6 +639,16 @@ export function createBridge(): Bridge {
       const steps = driveSteps(roadGraph!, r);
       lastDrive = { graph: roadGraph!, route: r, steps };
       return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, tolledMetres: r.tolledMetres, steps, tunnels: tunnelRuns(roadGraph!, r), ms: Math.round(now() - t) };
+    },
+    tollRequest: (a) => {
+      need(Array.isArray(a.points) && a.points.every(isPoint) && typeof a.departureTime === 'string', 'tollRequest: needs points and departureTime');
+      return { body: tollMatchBody(a.points as { lat: number; lon: number }[], a.departureTime as string) };
+    },
+    tollRead: (a) => {
+      need(typeof a.reply === 'string' && Array.isArray(a.points) && a.points.every(isPoint), 'tollRead: needs reply and points');
+      need(typeof a.date === 'string' && Number.isFinite(a.minutes), 'tollRead: needs date and minutes');
+      const toll = readDriveToll(a.reply as string, a.points as { lat: number; lon: number }[], a.date as string, a.minutes as number);
+      return toll ? { found: true, ...toll } : { found: false };
     },
     driveGuideStart: () => {
       need(lastDrive !== undefined, 'driveGuideStart: plan a drive first');

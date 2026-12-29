@@ -488,6 +488,18 @@ struct DriveResult: Decodable, Hashable {
     var ms: Int?
 }
 
+/// Toll price of a drive (v178). `harbour` is "none", "in-reply", "added" or "unknown".
+struct DriveToll: Decodable, Hashable {
+    var found: Bool
+    var minCents: Int?
+    var maxCents: Int?
+    var harbour: String?
+    var unsure: Bool?
+}
+struct TollRequest: Encodable { var points: [DriveRequest.Point]; var departureTime: String }
+struct TollBody: Decodable { var body: String }
+struct TollReply: Encodable { var reply: String; var points: [DriveRequest.Point]; var date: String; var minutes: Int }
+
 /// One position fix for driving guidance (v175). `tSec` is steady clock seconds.
 struct DriveFix: Encodable {
     var lat: Double
