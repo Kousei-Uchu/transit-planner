@@ -31,6 +31,16 @@ RG="$ROOT/data/roadgraph.bin"
 rm -f TransitPlanner/Resources/roadgraph.bin
 if [ -f "$RG" ]; then cp "$RG" TransitPlanner/Resources/roadgraph.bin; echo "Road graph: $RG ($(du -h "$RG" | cut -f1))"; else echo "No data/roadgraph.bin: no driving routes."; fi
 
+# The cycling road file, if there is one (npm run build-cyclegraph). Optional.
+CG="$ROOT/data/cyclegraph.bin"
+rm -f TransitPlanner/Resources/cyclegraph.bin
+if [ -f "$CG" ]; then cp "$CG" TransitPlanner/Resources/cyclegraph.bin; echo "Cycling graph: $CG ($(du -h "$CG" | cut -f1))"; else echo "No data/cyclegraph.bin: no cycling routes."; fi
+
+# The water file for boating, if there is one (npm run build-watergrid). Optional.
+WT="$ROOT/data/watergrid.bin"
+rm -f TransitPlanner/Resources/watergrid.bin
+if [ -f "$WT" ]; then cp "$WT" TransitPlanner/Resources/watergrid.bin; echo "Water file: $WT ($(du -h "$WT" | cut -f1))"; else echo "No data/watergrid.bin: no boat routes."; fi
+
 command -v xcodegen >/dev/null || { echo "XcodeGen is not installed: brew install xcodegen, then run this again"; exit 1; }
 xcodegen generate
 echo "Open apps/ios/TransitPlanner.xcodeproj in Xcode."

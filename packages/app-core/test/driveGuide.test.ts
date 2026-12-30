@@ -108,3 +108,41 @@ describe('driving guide', () => {
     expect(routeCompact(block, find(0), find(-100), { heading: 90 })!.metres).toBeCloseTo(500, -1);
   });
 });
+
+describe('lanes while driving', () => {
+  const marked = (turnKey: string) => buildCompactRoadGraph({
+    nodes: [{ id: 1, ...at(0, 0) }, { id: 2, ...at(600, 0) }, { id: 3, ...at(900, 0) }, { id: 4, ...at(600, 400) }],
+    ways: [
+      { id: 1, nodes: [1, 2], tags: { highway: 'residential', name: 'Main Street', [turnKey]: 'left|through|through' } },
+      { id: 2, nodes: [2, 3], tags: { highway: 'residential', name: 'Main Street' } },
+      { id: 3, nodes: [2, 4], tags: { highway: 'residential', name: 'Side Street' } },
+    ],
+  });
+  const run = (turnKey: string, end: [number, number]) => {
+    const roads = marked(turnKey);
+    const find = (x: number, y: number) => { const p = at(x, y); return nearestCompactNode(roads, p.lat, p.lon, 1)!; };
+    const r = routeCompact(roads, find(0, 0), find(...end))!;
+    const gd = startDriveGuide(roads, r, driveSteps(roads, r));
+    let state = INITIAL_DRIVE_STATE;
+    return Array.from({ length: 49 }, (_, i) => {
+      const out = stepDriveGuide(gd, state, { ...at(i * 12, 0), tSec: i, speedMps: 12 });
+      state = out.state;
+      return out.view;
+    });
+  };
+
+  it('shows the lanes near a turn and says which to use once', () => {
+    const views = run('turn:lanes:forward', [600, 400]);
+    expect(views[5]!.lanes).toBeUndefined(); // still 540 m short
+    expect(views[40]!.lanes?.map((x) => x.role)).toEqual(['recommended', 'avoid', 'avoid']);
+    expect(views.filter((v) => v.speech === 'Use the left lane.')).toHaveLength(1);
+  });
+
+  it('keeps out of the turn lane when going straight on', () => {
+    expect(run('turn:lanes:forward', [900, 0])[40]!.laneText).toBe('Use the right two lanes.');
+  });
+
+  it('says nothing when a two-way road does not say which direction the lanes are for', () => {
+    expect(run('turn:lanes', [600, 400]).some((v) => v.lanes)).toBe(false);
+  });
+});

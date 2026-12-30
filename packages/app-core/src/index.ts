@@ -36,5 +36,7 @@ export * from './marineSession';
 export * from './overpass';
 export * from './aidTypes';
 export * from './compactRoad';
+export * from './cycleRoute';
+export * from './waterGrid';
 export * from './driveSteps';
 export * from './driveGuide';

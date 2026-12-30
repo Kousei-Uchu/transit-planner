@@ -8,10 +8,21 @@ struct DriveScreen: View {
     @State private var to: PlaceHit?
     @State private var avoidTolls = false
     @State private var avoidMotorways = false
+    /// The driver's own entry (v184), empty until stated. Kept between launches.
+    @AppStorage("licence") private var licence = ""
+    @State private var rules: LicenceInfo?
+    @State private var hazards: RouteHazards?
+    @State private var hazardNote: String?
+    @State private var parking: [ParkingReply.Option]?
+    @State private var parkingNote: String?
+    @State private var findingParking = false
+    @State private var confirmPlates = false
+    @State private var guiding = false
     @State private var result: DriveResult?
     @State private var problem: String?
     @State private var planning = false
     @State private var toll: String?
+    @State private var trade: String?
     @State private var pricing = false
     @State private var camera: MapCameraPosition = .automatic
 
@@ -22,6 +33,13 @@ struct DriveScreen: View {
                 DrivePlaceField(title: "To", place: $to)
                 Toggle("Avoid tolls", isOn: $avoidTolls)
                 Toggle("Avoid motorways", isOn: $avoidMotorways)
+                Picker("Licence", selection: $licence) {
+                    Text("Not stated").tag("")
+                    Text("Learner").tag("L")
+                    Text("Red P").tag("P1")
+                    Text("Green P").tag("P2")
+                    Text("Full").tag("full")
+                }
                 Button(planning ? "Planning..." : "Plan drive") { Task { await plan() } }
                     .disabled(from == nil || to == nil || planning)
             }
@@ -36,6 +54,18 @@ struct DriveScreen: View {
         .onChange(of: to) { clear() }
         .onChange(of: avoidTolls) { clear() }
         .onChange(of: avoidMotorways) { clear() }
+        .onChange(of: licence) { clear() }
+        .navigationDestination(isPresented: $guiding) {
+            if let result, let to {
+                DriveGuideScreen(drive: result, to: to, avoid: avoidChoices, licence: statedLicence).environmentObject(model)
+            }
+        }
+        .alert("L and P plates", isPresented: $confirmPlates) {
+            Button("I am a passenger") { guiding = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(rules?.disclaimer ?? "")
+        }
     }
 
     @ViewBuilder
@@ -45,23 +75,59 @@ struct DriveScreen: View {
                 DriveRouteLine(drive: drive)
                 if let from { Marker(from.name, coordinate: CLLocationCoordinate2D(latitude: from.lat, longitude: from.lon)) }
                 if let to { Marker(to.name, coordinate: CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon)) }
+                ForEach(hazards?.hazards ?? []) { hazard in
+                    Marker(hazard.title, systemImage: "exclamationmark.triangle.fill",
+                           coordinate: CLLocationCoordinate2D(latitude: hazard.lat, longitude: hazard.lon))
+                        .tint(.orange)
+                }
             }
             .frame(height: 320)
             .listRowInsets(EdgeInsets())
             Text(summary(drive)).font(.headline)
             if let toll {
                 Text(toll)
+                if let trade { Text(trade) }
             } else {
                 Button(pricing ? "Getting toll price..." : "Get toll price") { Task { await price(drive) } }
                     .disabled(pricing)
-                Text("Sends this route to Transport for NSW.").font(.footnote).foregroundStyle(.secondary)
+                Text(avoidTolls ? "Sends this route to Transport for NSW." : "Sends this route, and the one avoiding tolls, to Transport for NSW.").font(.footnote).foregroundStyle(.secondary)
             }
             if !(drive.tunnels ?? []).isEmpty { Text("Dashed line: tunnel").font(.footnote).foregroundStyle(.secondary) }
-            if let to {
-                NavigationLink("Start guidance") {
-                    DriveGuideScreen(drive: drive, to: to, avoid: avoidChoices).environmentObject(model)
+            if to != nil {
+                Button("Start guidance") {
+                    if rules?.disclaimer == nil { guiding = true } else { confirmPlates = true }
                 }
                 .accessibilityIdentifier("startDriveButton")
+            }
+        }
+        Section("Live traffic") {
+            if let hazards {
+                if hazards.seconds > (drive.seconds ?? 0) {
+                    Text("About \(Int((hazards.seconds / 60).rounded())) min with reported delays").font(.headline)
+                }
+                Text(hazards.basis).font(.footnote).foregroundStyle(.secondary)
+                ForEach(hazards.hazards) { hazard in
+                    VStack(alignment: .leading) {
+                        Text(hazard.title)
+                        Text(detail(hazard)).font(.footnote).foregroundStyle(hazard.closed ? Color.orange : Color.secondary)
+                    }
+                }
+                if !hazards.hazards.isEmpty {
+                    Text("Some may be on the other side of the road. The route does not go around them.").font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                Text(hazardNote ?? "Checking live traffic...").foregroundStyle(.secondary)
+            }
+        }
+        if to != nil { parkingSection(drive) }
+        if let rules, !rules.reminders.isEmpty || !rules.bannedAreas.isEmpty {
+            Section("Your licence") {
+                if !rules.bannedAreas.isEmpty {
+                    Text("You may not drive in \(rules.bannedAreas.formatted(.list(type: .and))). Routes do not avoid these yet.")
+                        .foregroundStyle(.orange)
+                }
+                ForEach(rules.reminders, id: \.self) { Text($0) }
+                Text("NSW rules as checked on \(rules.checkedOn).").font(.footnote).foregroundStyle(.secondary)
             }
         }
         Section("Steps") {
@@ -84,10 +150,85 @@ struct DriveScreen: View {
         return avoid
     }
 
+    private func parkingSection(_ drive: DriveResult) -> some View {
+        Section("Park and ride nearby") {
+            ForEach(parking ?? []) { park in
+                VStack(alignment: .leading) {
+                    Text(park.name)
+                    Text("\(park.status), about \(park.walkMin) min walk").font(.footnote).foregroundStyle(.secondary)
+                    Button("Drive here instead") {
+                        to = PlaceHit(name: park.name, lat: park.lat, lon: park.lon, modes: [], stopCount: 0)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            if parking?.isEmpty == true { Text("No Park&Ride car park within 1.5 km of the destination.") }
+            if let parkingNote { Text(parkingNote).font(.footnote).foregroundStyle(.secondary) }
+            if parking == nil {
+                Button(findingParking ? "Looking..." : "Find car parks") { Task { await findParking(drive) } }
+                    .disabled(findingParking)
+                Text("Station car parks only, so there are none near most places. The first search takes longer.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func findParking(_ drive: DriveResult) async {
+        guard let to else { return }
+        findingParking = true
+        defer { findingParking = false }
+        parkingNote = nil
+        do {
+            let found = try await model.parking(near: .init(lat: to.lat, lon: to.lon))
+            guard result == drive else { return }
+            // Nothing read is not the same as nothing there.
+            if found.options.isEmpty && found.missed > 0 {
+                parkingNote = "Some car parks could not be read. Try again shortly."
+                return
+            }
+            parking = found.options
+            if found.missed > 0 { parkingNote = "Some car parks could not be read, so there may be more." }
+        } catch {
+            guard result == drive else { return }
+            parkingNote = (error as? LiveError) == .noKey
+                ? "Add your Transport for NSW key in Settings to see car parks."
+                : "Car parks not available: \(error.localizedDescription)"
+        }
+    }
+
+    private func loadHazards(_ drive: DriveResult) async {
+        do {
+            let found = try await model.hazards(path: drive.path ?? [], seconds: drive.seconds ?? 0)
+            guard result == drive else { return } // the route changed while waiting
+            hazards = found
+        } catch {
+            guard result == drive else { return }
+            hazardNote = (error as? LiveError) == .noKey
+                ? "Add your Transport for NSW key in Settings to see live traffic."
+                : "Live traffic not available: \(error.localizedDescription)"
+        }
+    }
+
+    private func detail(_ hazard: RouteHazards.Hazard) -> String {
+        var parts: [String] = []
+        if hazard.closed { parts.append("Road reported closed") }
+        if let delay = hazard.delayMin { parts.append("\(Int(delay)) min delay reported") }
+        if hazard.hoursVary { parts.append("Works hours vary") }
+        return parts.isEmpty ? "No delay given" : parts.joined(separator: ", ")
+    }
+
+    private var statedLicence: String? { licence.isEmpty ? nil : licence }
+
     private func clear() {
+        rules = nil
+        hazards = nil
+        hazardNote = nil
+        parking = nil
+        parkingNote = nil
         result = nil
         problem = nil
         toll = nil
+        trade = nil
     }
 
     private func plan() async {
@@ -99,10 +240,12 @@ struct DriveScreen: View {
         do {
             let drive = try await model.planDrive(DriveRequest(
                 from: .init(lat: from.lat, lon: from.lon), to: .init(lat: to.lat, lon: to.lon),
-                avoid: avoid.isEmpty ? nil : avoid))
+                licence: statedLicence, avoid: avoid.isEmpty ? nil : avoid))
+            // Before the route is shown, so guidance cannot start ahead of the L and P notice.
+            if drive.found, let stated = statedLicence { rules = try await model.licenceInfo(stated, seconds: drive.seconds ?? 0) }
             camera = .automatic // frame the new route
             result = drive
-            if !drive.found { problem = reason(drive.reason) }
+            if !drive.found { problem = reason(drive.reason) } else { Task { await loadHazards(drive) } }
         } catch {
             problem = error.localizedDescription
         }
@@ -114,7 +257,8 @@ struct DriveScreen: View {
         do {
             let answer = try await model.tollPrice(path: drive.path ?? [])
             guard result == drive else { return } // the route changed while waiting
-            toll = tollText(answer)
+            toll = DriveStyle.toll(answer, lead: "Tolls if you leave now")
+            if !avoidTolls, let shown = side(answer, drive), shown.maxCents > 0 { await compare(shown, with: drive) }
         } catch {
             guard result == drive else { return }
             // The shared message for a missing key talks about live times.
@@ -122,13 +266,39 @@ struct DriveScreen: View {
         }
     }
 
-    private func tollText(_ toll: DriveToll) -> String {
-        guard toll.found, let low = toll.minCents, let high = toll.maxCents else { return "No toll price came back." }
-        let money = { (cents: Int) in String(format: "$%.2f", Double(cents) / 100) }
-        var text = "Tolls if you leave now: " + (low == high ? money(low) : "\(money(low)) to \(money(high))")
-        if toll.harbour == "unknown" { text += ", plus the harbour toll" }
-        if toll.unsure == true { text += " (uncertain: the route matched poorly)" }
-        return text
+    /// Plans the route that avoids tolls and says what taking it would save and cost.
+    private func compare(_ shown: TollSide, with drive: DriveResult) async {
+        guard let from, let to else { return }
+        trade = "Checking the route without tolls..."
+        var avoid = avoidChoices
+        avoid["toll"] = "avoid"
+        do {
+            let other = try await model.planDrive(DriveRequest(
+                from: .init(lat: from.lat, lon: from.lon), to: .init(lat: to.lat, lon: to.lon),
+                licence: statedLicence, avoid: avoid, alternative: true))
+            guard result == drive else { return }
+            guard other.found else {
+                trade = "No route found that avoids tolls."
+                return
+            }
+            let price = try await model.tollPrice(path: other.path ?? [], tolled: (other.tolledMetres ?? 0) > 0)
+            guard result == drive else { return }
+            guard let avoiding = side(price, other) else {
+                trade = "No toll price came back for the route avoiding tolls."
+                return
+            }
+            let text = try await model.tollCompare(TollCompareRequest(shown: shown, avoiding: avoiding))
+            guard result == drive else { return }
+            trade = text
+        } catch {
+            guard result == drive else { return }
+            trade = "Could not compare with avoiding tolls: \(error.localizedDescription)"
+        }
+    }
+
+    private func side(_ toll: DriveToll, _ drive: DriveResult) -> TollSide? {
+        guard toll.found, let low = toll.minCents, let high = toll.maxCents, let seconds = drive.seconds else { return nil }
+        return TollSide(minCents: low, maxCents: high, harbour: toll.harbour ?? "none", unsure: toll.unsure ?? false, seconds: seconds)
     }
 
     private func reason(_ code: String?) -> String {
@@ -151,6 +321,16 @@ enum DriveStyle {
     static func distance(_ metres: Double) -> String {
         if metres <= 0 { return "" }
         return metres >= 1000 ? String(format: "%.1f km", metres / 1000) : "\(Int((metres / 10).rounded()) * 10) m"
+    }
+
+    /// A toll price in words, after `lead`.
+    static func toll(_ toll: DriveToll, lead: String) -> String {
+        guard toll.found, let low = toll.minCents, let high = toll.maxCents else { return "No toll price came back." }
+        let money = { (cents: Int) in String(format: "$%.2f", Double(cents) / 100) }
+        var text = "\(lead): " + (low == high ? money(low) : "\(money(low)) to \(money(high))")
+        if toll.harbour == "unknown" { text += ", plus the harbour toll" }
+        if toll.unsure == true { text += " (uncertain: the route matched poorly)" }
+        return text
     }
 
     static func symbol(_ step: DriveStep) -> String {
@@ -205,7 +385,7 @@ struct DriveRouteLine: MapContent {
 }
 
 /// A search box that becomes the chosen place: stops at once, then addresses and places from Apple Maps.
-private struct DrivePlaceField: View {
+struct DrivePlaceField: View {
     let title: String
     @Binding var place: PlaceHit?
     @EnvironmentObject private var model: PlannerModel

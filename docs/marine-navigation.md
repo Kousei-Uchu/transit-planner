@@ -6,6 +6,8 @@ Status: **specification only (8 December 2026).** Owner idea, 7 and 8 December: 
 
 This would be a planning and awareness aid, **not a certified navigation system**. Water depth, hazards and rules change, and the data below is incomplete. The app must say that a skipper still needs current official charts, and must never present a route as safe. Any "keep clear" or "shallow" advice is a warning with its data source and date, never an assurance.
 
+**v189:** the shallow water layer is now used for depth (areas under about 2 m are closed), with OpenStreetMap for land and water. Elsewhere depth stays unknown, and there is still no tide source.
+
 ## 2. What the TfNSW maritime data is (checked 8 December 2026)
 
 - **Maritime Aid to Navigation**: channel markers, beacons and buoys, public and private, with type, owner, position accuracy and a symbol number. Formats: CSV, GeoJSON, JSON, KML, shapefile. The dataset's own documentation (v2.1, November 2025) says refreshed weekly.

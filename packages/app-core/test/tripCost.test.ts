@@ -33,3 +33,13 @@ describe('tolls as a trade', () => {
     expect(tollTrade({ tollsCents: 0, seconds: 1800 }, { tollsCents: 0, seconds: 2000 })).toBeUndefined();
   });
 });
+
+describe('toll trade with price ranges', () => {
+  const free = { tollsCents: 0, seconds: 1800 };
+  it('gives the saving as a range', () => {
+    expect(tollTrade({ tollsCents: 900, maxTollsCents: 1200, seconds: 1440 }, free)?.text).toBe('saves $9.00 to $12.00, adds 6 min');
+  });
+  it('says "up to" when the saving may be nothing', () => {
+    expect(tollTrade({ tollsCents: 0, maxTollsCents: 500, seconds: 1800 }, free)?.text).toBe('saves up to $5.00, about the same time');
+  });
+});

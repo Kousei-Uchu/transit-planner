@@ -472,6 +472,8 @@ struct DriveRequest: Encodable {
     var trafficFactor: Double? = nil
     /// Compass course the car is on (v177), so a new route sets off that way.
     var heading: Double? = nil
+    /// Set for a route planned only to compare (v182): guidance keeps following the one before.
+    var alternative: Bool? = nil
 }
 
 /// `found` false comes with a `reason`; otherwise the other fields are there.
@@ -498,7 +500,20 @@ struct DriveToll: Decodable, Hashable {
 }
 struct TollRequest: Encodable { var points: [DriveRequest.Point]; var departureTime: String }
 struct TollBody: Decodable { var body: String }
-struct TollReply: Encodable { var reply: String; var points: [DriveRequest.Point]; var date: String; var minutes: Int }
+struct TollSide: Encodable { var minCents: Int; var maxCents: Int; var harbour: String; var unsure: Bool; var seconds: Double }
+struct TollCompareRequest: Encodable { var shown: TollSide; var avoiding: TollSide }
+struct TollCompareText: Decodable { var text: String }
+
+/// The rules for a licence on one trip (v184). `disclaimer` is there for L and P plates only.
+struct LicenceRequest: Encodable { var licence: String; var departMin: Int; var durationMin: Int }
+struct LicenceInfo: Decodable, Hashable {
+    var reminders: [String]
+    var bannedAreas: [String]
+    var checkedOn: String
+    var disclaimer: String?
+}
+/// No `reply` means the route has no toll road, so nothing was sent (v182).
+struct TollReply: Encodable { var reply: String?; var points: [DriveRequest.Point]; var date: String; var minutes: Int }
 
 /// One position fix for driving guidance (v175). `tSec` is steady clock seconds.
 struct DriveFix: Encodable {
@@ -517,9 +532,96 @@ struct DriveGuideView: Decodable, Hashable {
     /// Index into the planned drive's steps.
     var nextStep: Int?
     var nextStepM: Double?
+    /// Lanes at the next turn or lane split, left to right (v185). Absent unless near and marked on the map.
+    var lanes: [DriveLane]?
+    var laneText: String?
     var speech: String?
     var inTunnel: Bool
     var reroute: Bool
+}
+
+/// Live hazards on a drive (v186). `seconds` is the drive time with reported delays, and `basis` says what it rests on.
+struct HazardRequest: Encodable { var files: [String]; var points: [DriveRequest.Point]; var seconds: Double; var nowMs: Double }
+struct RouteHazards: Decodable, Hashable {
+    struct Hazard: Decodable, Hashable, Identifiable {
+        var id: Int
+        var title: String
+        var lat: Double
+        var lon: Double
+        var closed: Bool
+        var hoursVary: Bool
+        var delayMin: Double?
+    }
+    var seconds: Double
+    var basis: String
+    var hazards: [Hazard]
+}
+
+/// Park&Ride car parks near a destination (v187).
+struct ParkingRequest: Encodable { var replies: [String]; var to: DriveRequest.Point }
+struct ParkingReply: Decodable {
+    struct Option: Decodable, Hashable, Identifiable {
+        var id: String
+        var name: String
+        var lat: Double
+        var lon: Double
+        var walkMin: Int
+        var status: String
+    }
+    struct Place: Decodable { var id: String; var lat: Double; var lon: Double }
+    var options: [Option]
+    var places: [Place]
+    var unreadable: Int
+}
+
+/// A ride (v188). `walking` holds first and last indices into `path` for stretches where the bike is pushed.
+struct CycleRequest: Encodable { var from: DriveRequest.Point; var to: DriveRequest.Point; var style: String; var avoidUnpaved: Bool }
+struct CycleResult: Decodable, Hashable {
+    var found: Bool
+    var reason: String?
+    var path: [DriveRequest.Point]?
+    var metres: Double?
+    var seconds: Double?
+    var walkingMetres: Double?
+    var walking: [[Int]]?
+    var unpaved: [[Int]]?
+    var unpavedMetres: Double?
+    var unknownSurfaceMetres: Double?
+    /// Hills (v192), absent when the cycling file has no heights. `profile` is pairs of metres along and height.
+    var climbM: Double?
+    var descentM: Double?
+    var steepestPercent: Double?
+    var profile: [[Double]]?
+    var steps: [DriveStep]?
+}
+
+/// A boat route (v189).
+struct BoatRequest: Encodable {
+    var from: DriveRequest.Point
+    var to: DriveRequest.Point
+    var cruiseKnots: Double
+    var draughtM: Double
+    var fuelLitresPerHour: Double?
+}
+struct BoatResult: Decodable, Hashable {
+    struct Leg: Decodable, Hashable { var bearingDeg: Double; var metres: Double }
+    var found: Bool
+    var reason: String?
+    var path: [DriveRequest.Point]?
+    var metres: Double?
+    var minutes: Double?
+    var legs: [Leg]?
+    var warnings: [String]?
+    var movedStartM: Double?
+    var movedEndM: Double?
+    var litres: Double?
+    var made: String
+}
+
+/// One lane at a junction. `role` is "recommended", "ok", "avoid" or "blocked".
+struct DriveLane: Decodable, Hashable {
+    var arrows: [String]
+    var role: String
 }
 
 /// One turn-by-turn instruction. `kind` and `direction` choose the arrow; `text` is ready to show or speak.

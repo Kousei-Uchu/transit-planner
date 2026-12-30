@@ -37,6 +37,16 @@ struct PlannerView: View {
                     .accessibilityIdentifier("savedButton")
             }
             ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { BoatScreen() } label: { Image(systemName: "sailboat") }
+                    .accessibilityLabel("Boat")
+                    .accessibilityIdentifier("boatButton")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { CycleScreen() } label: { Image(systemName: "bicycle") }
+                    .accessibilityLabel("Cycle")
+                    .accessibilityIdentifier("cycleButton")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { DriveScreen() } label: { Image(systemName: "car") }
                     .accessibilityLabel("Drive")
                     .accessibilityIdentifier("driveButton")

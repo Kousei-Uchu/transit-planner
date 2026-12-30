@@ -55,8 +55,10 @@ struct LiveClient {
         }
     }
 
-    func fetch(path: String, key: String) async throws -> Data {
-        guard let request = Self.request(path: path, key: key) else { throw LiveError.network("Bad feed address \(path)") }
+    /// `accept` is for the feeds that are not protobuf, such as the hazard files.
+    func fetch(path: String, key: String, accept: String? = nil) async throws -> Data {
+        guard var request = Self.request(path: path, key: key) else { throw LiveError.network("Bad feed address \(path)") }
+        if let accept { request.setValue(accept, forHTTPHeaderField: "Accept") }
         do {
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0

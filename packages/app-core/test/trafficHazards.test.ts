@@ -38,3 +38,17 @@ describe('traffic hazards', () => {
     expect(driveEta(600, []).seconds).toBe(600);
   });
 });
+
+describe('works with set hours, and long routes', () => {
+  it('adds no delay or closure for works that may not be on now', () => {
+    const [works] = parseHazards({ features: [feature(9, 151.0, -33.8, { ended: false, expectedDelay: 30, periods: [{}], roads: [{ impactedLanes: [{ extent: 'Closed' }] }] })] });
+    expect(driveEta(600, [works!])).toEqual({ seconds: 600, basis: 'Based on posted speeds. Hazards reported, with no delay figure.' });
+  });
+
+  it('finds a hazard beside a segment far longer than a grid square, and across a square edge', () => {
+    const at = (lat: number, lon: number) => parseHazards({ features: [feature(1, lon, lat, { ended: false })] });
+    expect(hazardsOnRoute(at(-33.8, 150.55), [[-33.8, 150.5], [-33.8, 150.9]], 0)).toHaveLength(1);
+    expect(hazardsOnRoute(at(-33.8001, 151.0), [[-33.7998, 150.99], [-33.7998, 151.01]], 0)).toHaveLength(1);
+    expect(hazardsOnRoute(at(-33.802, 151.0), [[-33.8, 150.99], [-33.8, 151.01]], 0)).toHaveLength(0);
+  });
+});

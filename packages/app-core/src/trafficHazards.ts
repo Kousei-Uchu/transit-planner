@@ -110,8 +110,23 @@ export function hazardsOnRoute(
   nowMs: number,
   maxM = 50,
 ): TrafficHazard[] {
+  // Route segments by grid square, so a statewide file is not compared with every segment of a long route.
+  const SQUARE = 0.01;
+  const margin = maxM / 90_000; // degrees, generous for both directions at NSW latitudes
+  const squares = new Map<string, number[]>();
+  for (let i = 0; i + 1 < route.length; i++) {
+    const a = route[i]!, b = route[i + 1]!;
+    for (let y = Math.floor((Math.min(a[0], b[0]) - margin) / SQUARE); y <= Math.floor((Math.max(a[0], b[0]) + margin) / SQUARE); y++) {
+      for (let x = Math.floor((Math.min(a[1], b[1]) - margin) / SQUARE); x <= Math.floor((Math.max(a[1], b[1]) + margin) / SQUARE); x++) {
+        const key = `${y},${x}`;
+        const held = squares.get(key);
+        if (held) held.push(i);
+        else squares.set(key, [i]);
+      }
+    }
+  }
   const near = (p: [number, number]): boolean =>
-    route.some((a, i) => i + 1 < route.length && toSegmentM(p, a, route[i + 1]!) <= maxM);
+    (squares.get(`${Math.floor(p[0] / SQUARE)},${Math.floor(p[1] / SQUARE)}`) ?? []).some((i) => toSegmentM(p, route[i]!, route[i + 1]!) <= maxM);
   return hazards.filter(
     (h) =>
       !h.ended &&
@@ -131,8 +146,10 @@ export interface DriveEta {
 /** Posted-speed time plus delays the feed reports. There is no source of historical road speeds. */
 export function driveEta(postedSeconds: number, onRoute: readonly TrafficHazard[] | undefined): DriveEta {
   if (!onRoute) return { seconds: postedSeconds, basis: 'Based on posted speeds. Live traffic not available.' };
-  const delay = onRoute.reduce((sum, h) => sum + (h.delayMin ?? 0) * 60, 0);
-  const closed = onRoute.some((h) => h.closed) ? ' A road on this route is reported closed.' : '';
+  // Works with set hours may not be on now, so they add no time and claim no closure.
+  const current = onRoute.filter((h) => !h.hoursVary);
+  const delay = current.reduce((sum, h) => sum + (h.delayMin ?? 0) * 60, 0);
+  const closed = current.some((h) => h.closed) ? ' A road on this route is reported closed.' : '';
   const basis = delay
     ? 'Based on posted speeds and reported delays.'
     : onRoute.length

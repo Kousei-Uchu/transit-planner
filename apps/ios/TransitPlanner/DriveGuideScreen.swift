@@ -10,17 +10,23 @@ struct DriveGuideScreen: View {
     @State private var drive: DriveResult
     let to: PlaceHit
     let avoid: [String: String]
+    let licence: String?
 
-    init(drive: DriveResult, to: PlaceHit, avoid: [String: String]) {
+    init(drive: DriveResult, to: PlaceHit, avoid: [String: String], licence: String?) {
         _drive = State(initialValue: drive)
         self.to = to
         self.avoid = avoid
+        self.licence = licence
     }
 
     @State private var view: DriveGuideView?
     @State private var started = false
     @State private var rerouting = false
     @State private var lastReroute = Date.distantPast
+    /// A new route (v183) makes the price seen before guidance wrong.
+    @State private var rerouted = false
+    @State private var toll: String?
+    @State private var pricing = false
     @State private var problem: String?
     @State private var speak = true
     @State private var speaker = WalkSpeaker()
@@ -68,11 +74,38 @@ struct DriveGuideScreen: View {
                 Text("Finding a new route...").font(.title3.weight(.semibold))
             } else if let view {
                 status(view)
+                if rerouted, view.status != "arrived", (drive.tolledMetres ?? 0) > 0 { tollAhead }
             } else {
                 Text("Waiting for your position...").foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Asked for by a tap, as on the planning screen, because it sends the route to TfNSW.
+    @ViewBuilder private var tollAhead: some View {
+        if let toll {
+            Text(toll).font(.subheadline)
+        } else {
+            Button(pricing ? "Getting toll price..." : "New route: get toll price") { Task { await price() } }
+                .buttonStyle(.bordered)
+                .disabled(pricing)
+            Text("Sends the new route to Transport for NSW.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func price() async {
+        let asked = drive
+        pricing = true
+        defer { pricing = false }
+        do {
+            let answer = try await model.tollPrice(path: asked.path ?? [])
+            guard drive == asked else { return } // rerouted again while waiting
+            toll = DriveStyle.toll(answer, lead: "Tolls on the route ahead")
+        } catch {
+            guard drive == asked else { return }
+            toll = (error as? LiveError) == .noKey ? "Add your Transport for NSW key in Settings to get toll prices." : error.localizedDescription
+        }
     }
 
     @ViewBuilder private func status(_ view: DriveGuideView) -> some View {
@@ -94,6 +127,7 @@ struct DriveGuideScreen: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let lanes = view.lanes { LaneStrip(lanes: lanes, label: view.laneText) }
             Text("\(Int((view.secondsLeft / 60).rounded(.up))) min, \(DriveStyle.distance(view.leftM)) left")
                 .font(.subheadline).foregroundStyle(.secondary)
             if view.status == "poor_signal" {
@@ -132,12 +166,48 @@ struct DriveGuideScreen: View {
         do {
             let next = try await model.planDrive(DriveRequest(
                 from: .init(lat: fix.lat, lon: fix.lon), to: .init(lat: to.lat, lon: to.lon),
-                avoid: avoid.isEmpty ? nil : avoid, heading: fix.courseDeg))
+                licence: licence, avoid: avoid.isEmpty ? nil : avoid, heading: fix.courseDeg))
             guard next.found else { return }
             try await model.driveGuideStart()
             drive = next
+            rerouted = true
+            toll = nil
             view = nil
             problem = nil
         } catch { problem = error.localizedDescription }
+    }
+}
+
+/// The lanes left to right: the ones to use are filled in, the ones to avoid are faded.
+private struct LaneStrip: View {
+    let lanes: [DriveLane]
+    let label: String?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(lanes.enumerated()), id: \.offset) { _, lane in
+                HStack(spacing: 2) {
+                    ForEach(lane.arrows, id: \.self) { Image(systemName: symbol($0)) }
+                }
+                .frame(minWidth: 36, minHeight: 36)
+                .padding(.horizontal, 4)
+                .foregroundStyle(lane.role == "recommended" ? Color.white : Color.primary)
+                .background(lane.role == "recommended" ? Color.blue : Color.gray.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
+                .opacity(lane.role == "avoid" || lane.role == "blocked" ? 0.4 : 1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label ?? "Lane guide")
+    }
+
+    private func symbol(_ arrow: String) -> String {
+        switch arrow {
+        case "left", "sharp_left": return "arrow.turn.up.left"
+        case "right", "sharp_right": return "arrow.turn.up.right"
+        case "slight_left", "merge_left": return "arrow.up.left"
+        case "slight_right", "merge_right": return "arrow.up.right"
+        case "u_turn": return "arrow.uturn.down"
+        default: return "arrow.up"
+        }
     }
 }

@@ -2,7 +2,7 @@
  * The compact DRIVING road graph (M10k step 2, v166; docs/ios-modes-plan.md). The graph holds only what does not depend on the
  * driver's choices (where roads go, how long each piece is, its road tags, lights, roundabouts, turn restrictions). Times and costs
  * are worked out while routing, so changing a preference needs no rebuild. The cost rules are the ones `roadGraph.ts` uses.
- * Held in typed arrays, saved as one binary file ("RDG1"). Cycling is not covered yet.
+ * Held in typed arrays, saved as one binary file ("RDG1"). Cycling (v188) uses the same layout in its own file; see `cycleRoute.ts`.
  */
 import { COMPLICATED_AT, driveCost, junctionComplexity, NO_DRIVE_PREFS, type RoadPiece } from './drivingPrefs';
 import {
@@ -14,6 +14,11 @@ import {
 export const KEPT_ROAD_TAGS = [
   'highway', 'junction', 'maxspeed', 'toll', 'surface', 'lanes', 'lanes:forward', 'lanes:backward', 'turn:lanes',
   'turn:lanes:forward', 'turn:lanes:backward', 'name', 'ref', 'destination', 'destination:ref', 'bridge', 'tunnel',
+] as const;
+
+/** Extra tags `cycleLeg` reads, kept only in the cycling file. */
+export const KEPT_CYCLE_TAGS = [
+  'bicycle', 'foot', 'access', 'oneway', 'oneway:bicycle', 'cycleway', 'cycleway:left', 'cycleway:right', 'cycleway:both',
 ] as const;
 
 /** Set in `nodeFlags` where there are traffic lights. */
@@ -43,6 +48,8 @@ export interface CompactRoadGraph {
   rules: Map<string, TurnRule>;
   /** Precomputed distances that steer the search (v169); absent in files written before it. */
   landmarks?: Landmarks;
+  /** Ground height per node in decimetres (v192), cycling file only. */
+  heightDm?: Int16Array;
 }
 
 /**
@@ -64,11 +71,14 @@ const LANDMARKS = 8;
 const LANDMARKS_PER_SEARCH = 4;
 const UNREACHED = 0xffff;
 
-export function buildCompactRoadGraph(data: OsmData): CompactRoadGraph {
+export function buildCompactRoadGraph(data: OsmData, mode: 'drive' | 'cycle' = 'drive'): CompactRoadGraph {
+  const cycle = mode === 'cycle';
   const byId = new Map<number, OsmNode>();
   for (const n of data.nodes) byId.set(n.id, n);
-  const ways = drivableWays(data);
-  const { roundabouts, junctionAt } = roadContext(ways, byId, 'drive');
+  // A bike may be ridden or pushed almost anywhere, so every way is kept and `cycleLeg` decides while routing.
+  const ways = cycle ? data.ways.filter((w) => w.tags.highway !== undefined) : drivableWays(data);
+  const { roundabouts, junctionAt } = roadContext(ways, byId, mode);
+  const keys: readonly string[] = cycle ? [...KEPT_ROAD_TAGS, ...KEPT_CYCLE_TAGS] : KEPT_ROAD_TAGS;
 
   const index = new Map<number, number>();
   const nodeIds: number[] = [];
@@ -85,13 +95,14 @@ export function buildCompactRoadGraph(data: OsmData): CompactRoadGraph {
   const from: number[] = [], to: number[] = [], metres: number[] = [], way: number[] = [];
   ways.forEach((w, wi) => {
     const kept: Record<string, string> = {};
-    for (const k of KEPT_ROAD_TAGS) if (w.tags[k] !== undefined) kept[k] = w.tags[k]!;
+    for (const k of keys) if (w.tags[k] !== undefined) kept[k] = w.tags[k]!;
     const key = JSON.stringify(kept);
     let t = tagIndex.get(key);
     if (t === undefined) { t = tagSets.length; tagIndex.set(key, t); tagSets.push(kept); }
     wayId[wi] = w.id;
     wayTags[wi] = t;
-    const [forwardOk, backwardOk] = driveDirections(w.tags);
+    // Both ways for a bike: against a one-way street it can still be pushed.
+    const [forwardOk, backwardOk] = cycle ? [true, true] : driveDirections(w.tags);
     for (let i = 0; i + 1 < w.nodes.length; i++) {
       const a = byId.get(w.nodes[i]!);
       const b = byId.get(w.nodes[i + 1]!);
@@ -128,9 +139,10 @@ export function buildCompactRoadGraph(data: OsmData): CompactRoadGraph {
     edgeMetres[e] = metres[i]!;
     edgeWay[e] = way[i]!;
   }
-  const rules = turnRules(data, 'drive', (id) => index.get(id));
+  const rules = turnRules(data, mode, (id) => index.get(id));
   const g: CompactRoadGraph = { latE7, lonE7, nodeFlags, exits, firstEdge, edgeTo, edgeMetres, edgeWay, wayId, wayTags, tagSets, rules };
-  if (n > 0) g.landmarks = buildLandmarks(g, LANDMARKS);
+  // The landmarks are drive times, so they would mislead a cycling search.
+  if (n > 0 && !cycle) g.landmarks = buildLandmarks(g, LANDMARKS);
   return g;
 }
 
@@ -232,10 +244,10 @@ function ascii(text: string): Uint8Array {
 export function encodeRoadGraph(g: CompactRoadGraph): Uint8Array {
   const rules = [...g.rules].map(([key, r]) => [key, [...r.noTo], [...r.onlyTo]]);
   const marks = g.landmarks ? { count: g.landmarks.count, unit: g.landmarks.unit } : undefined;
-  const json = JSON.stringify({ nodes: g.latE7.length, edges: g.edgeTo.length, ways: g.wayId.length, tagSets: g.tagSets, rules, marks })
+  const json = JSON.stringify({ nodes: g.latE7.length, edges: g.edgeTo.length, ways: g.wayId.length, tagSets: g.tagSets, rules, marks, heights: g.heightDm ? true : undefined })
     .replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
   const header = ascii(json);
-  const arrays = [g.latE7, g.lonE7, g.nodeFlags, g.exits, g.firstEdge, g.edgeTo, g.edgeMetres, g.edgeWay, g.wayId, g.wayTags, ...(g.landmarks ? [g.landmarks.from, g.landmarks.to] : [])];
+  const arrays = [g.latE7, g.lonE7, g.nodeFlags, g.exits, g.firstEdge, g.edgeTo, g.edgeMetres, g.edgeWay, g.wayId, g.wayTags, ...(g.landmarks ? [g.landmarks.from, g.landmarks.to] : []), ...(g.heightDm ? [g.heightDm] : [])];
   const size = arrays.reduce((sum, a) => sum + pad4(a.byteLength), 8 + pad4(header.length));
   const out = new Uint8Array(size);
   const view = new DataView(out.buffer);
@@ -258,7 +270,7 @@ export function decodeRoadGraph(bytes: Uint8Array): CompactRoadGraph {
   const headerLength = view.getUint32(4, true);
   let text = '';
   for (let i = 0; i < headerLength; i += 8192) text += String.fromCharCode(...b.subarray(8 + i, 8 + Math.min(headerLength, i + 8192)));
-  const h = JSON.parse(text) as { nodes: number; edges: number; ways: number; tagSets: Record<string, string>[]; rules: [string, number[], number[]][]; marks?: { count: number; unit: number } };
+  const h = JSON.parse(text) as { nodes: number; edges: number; ways: number; tagSets: Record<string, string>[]; rules: [string, number[], number[]][]; marks?: { count: number; unit: number }; heights?: boolean };
   let at = 8 + pad4(headerLength);
   const take = <T>(Type: { new (buffer: ArrayBufferLike, offset: number, length: number): T; BYTES_PER_ELEMENT: number }, length: number): T => {
     const size = length * Type.BYTES_PER_ELEMENT;
@@ -277,6 +289,7 @@ export function decodeRoadGraph(bytes: Uint8Array): CompactRoadGraph {
     const { count, unit } = h.marks;
     g.landmarks = { count, unit, from: take(Uint16Array, h.nodes * count), to: take(Uint16Array, h.nodes * count) };
   }
+  if (h.heights) g.heightDm = take(Int16Array, h.nodes);
   return g;
 }
 

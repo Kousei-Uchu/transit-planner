@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 
 /// State for the planner screen. Loads the bundled timetable once, then plans on request.
@@ -186,6 +187,34 @@ final class PlannerModel: ObservableObject {
     }
 
     private var roadGraphLoaded = false
+    private var cycleGraphLoaded = false
+    private var waterGridLoaded = false
+
+    /// Plans a boat route (v189). The water file is read on first use.
+    func planBoat(_ request: BoatRequest) async throws -> BoatResult {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        if !waterGridLoaded {
+            guard let url = Bundle.main.url(forResource: "watergrid", withExtension: "bin") else {
+                throw BridgeError.scriptMissing("watergrid.bin")
+            }
+            _ = try await engine.loadWaterGrid(Data(contentsOf: url, options: .mappedIfSafe))
+            waterGridLoaded = true
+        }
+        return try await engine.routeBoat(request)
+    }
+
+    /// Plans a ride (v188). Its road file is separate and also read on first use.
+    func planCycle(_ request: CycleRequest) async throws -> CycleResult {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        if !cycleGraphLoaded {
+            guard let url = Bundle.main.url(forResource: "cyclegraph", withExtension: "bin") else {
+                throw BridgeError.scriptMissing("cyclegraph.bin")
+            }
+            _ = try await engine.loadCycleGraph(Data(contentsOf: url, options: .mappedIfSafe))
+            cycleGraphLoaded = true
+        }
+        return try await engine.routeCycle(request)
+    }
 
     /// Plans a drive (v173). The road graph is large, so it is read the first time a drive is asked for, not at launch.
     func planDrive(_ request: DriveRequest) async throws -> DriveResult {
@@ -210,17 +239,83 @@ final class PlannerModel: ObservableObject {
         return try await engine.driveGuideStep(fix)
     }
     /// Asks TfNSW what a drive's tolls cost if it left now.
-    func tollPrice(path: [DriveRequest.Point]) async throws -> DriveToll {
+    /// With `tolled` false the route has no toll road: it is priced here and not sent.
+    func tollPrice(path: [DriveRequest.Point], tolled: Bool = true) async throws -> DriveToll {
         guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
-        guard let key = KeyStore.load() else { throw LiveError.noKey }
         let now = Date()
-        let body = try await engine.tollRequest(TollRequest(points: path, departureTime: ISO8601DateFormatter().string(from: now))).body
-        let reply = try await LiveClient().tollMatch(body: body, key: key)
+        var reply: String?
+        if tolled {
+            guard let key = KeyStore.load() else { throw LiveError.noKey }
+            let body = try await engine.tollRequest(TollRequest(points: path, departureTime: ISO8601DateFormatter().string(from: now))).body
+            reply = try await LiveClient().tollMatch(body: body, key: key)
+        }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: now)
         let date = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
         return try await engine.tollRead(TollReply(reply: reply, points: path, date: date, minutes: c.hour! * 60 + c.minute!))
+    }
+
+    /// The licence rules for a drive of `seconds` leaving now, Sydney time.
+    func licenceInfo(_ licence: String, seconds: Double) async throws -> LicenceInfo {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        let c = calendar.dateComponents([.hour, .minute], from: Date())
+        return try await engine.licenceInfo(LicenceRequest(licence: licence, departMin: c.hour! * 60 + c.minute!, durationMin: Int((seconds / 60).rounded(.up))))
+    }
+
+    /// Downloads the open incidents and roadworks for all of NSW, so nothing about the drive is sent, and keeps those on it.
+    func hazards(path: [DriveRequest.Point], seconds: Double) async throws -> RouteHazards {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        guard let key = KeyStore.load() else { throw LiveError.noKey }
+        var files: [String] = []
+        for layer in ["incident", "roadwork"] {
+            let data = try await LiveClient().fetch(path: "/v1/live/hazards/\(layer)/open", key: key, accept: "application/json")
+            files.append(String(decoding: data, as: UTF8.self))
+        }
+        return try await engine.hazardsRead(HazardRequest(files: files, points: path, seconds: seconds, nowMs: Date().timeIntervalSince1970 * 1000))
+    }
+
+    /// Park&Ride car parks within 1.5 km of a place, with what could not be read. The feed gives a car park's position only
+    /// with its own reply, so positions are remembered and later searches ask only about the near ones.
+    func parking(near to: DriveRequest.Point) async throws -> (options: [ParkingReply.Option], missed: Int) {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        guard let key = KeyStore.load() else { throw LiveError.noKey }
+        let client = LiveClient()
+        let list = try await client.fetch(path: "/v1/carpark", key: key, accept: "application/json")
+        let ids = try JSONDecoder().decode([String: String].self, from: list).keys.sorted()
+        // An empty entry is a car park the service no longer has.
+        var known = UserDefaults.standard.dictionary(forKey: "carParkPlaces") as? [String: [Double]] ?? [:]
+        let here = CLLocation(latitude: to.lat, longitude: to.lon)
+        let wanted = ids.filter { id in
+            guard let at = known[id] else { return true }
+            return at.count == 2 && here.distance(from: CLLocation(latitude: at[0], longitude: at[1])) <= 1600
+        }
+        var replies: [String] = []
+        var missed = 0
+        for id in wanted {
+            try await Task.sleep(for: .milliseconds(250)) // the service limits how fast it is asked
+            do {
+                let data = try await client.fetch(path: "/v1/carpark?facility=\(id)", key: key, accept: "application/json")
+                replies.append(String(decoding: data, as: UTF8.self))
+            } catch LiveError.http(404) {
+                known[id] = []
+            } catch LiveError.rejected {
+                throw LiveError.rejected
+            } catch {
+                missed += 1
+            }
+        }
+        let read = try await engine.parkingRead(ParkingRequest(replies: replies, to: to))
+        for place in read.places { known[place.id] = [place.lat, place.lon] }
+        UserDefaults.standard.set(known, forKey: "carParkPlaces")
+        return (read.options, missed + read.unreadable)
+    }
+
+    func tollCompare(_ request: TollCompareRequest) async throws -> String {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        return try await engine.tollCompare(request).text
     }
 
     func driveGuideStop() async { try? await engine?.driveGuideStop() }

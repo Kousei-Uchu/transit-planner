@@ -4,6 +4,7 @@
  */
 import { NSW_PUBLIC_HOLIDAYS } from '../../fares/src/tables';
 import { encodePolyline } from './polyline';
+import { tollTrade } from './tripCost';
 
 type Point = { lat: number; lon: number };
 
@@ -36,6 +37,21 @@ function harbourCents(date: string, minutes: number): number | undefined {
   if (day === 0 || day === 6 || NSW_PUBLIC_HOLIDAYS.has(date)) return minutes >= 480 && minutes < 1200 ? 341 : 285;
   if ((minutes >= 390 && minutes < 570) || (minutes >= 960 && minutes < 1140)) return 455;
   return minutes >= 570 && minutes < 960 ? 341 : 285;
+}
+
+/** What TfNSW would answer for a route with no toll road, so such a route is priced without sending it anywhere. */
+export const NO_TOLL_REPLY = JSON.stringify({ minChargeInCents: 0, maxChargeInCents: 0, confidence: 1 });
+
+/** The line comparing the shown route with the one that avoids tolls. */
+export function tollCompareText(shown: DriveToll & { seconds: number }, avoiding: DriveToll & { seconds: number }): string {
+  // An unpriced harbour toll on the avoiding route would overstate the saving.
+  if (avoiding.harbour === 'unknown') return 'Cannot compare: the harbour toll on the other route has no price.';
+  const trade = tollTrade(
+    { tollsCents: shown.minCents, maxTollsCents: shown.maxCents, seconds: shown.seconds },
+    { tollsCents: avoiding.minCents, maxTollsCents: avoiding.maxCents, seconds: avoiding.seconds },
+  );
+  if (!trade) return 'Avoiding tolls saves no money on this trip.';
+  return `Avoiding tolls ${trade.text}${shown.unsure || avoiding.unsure ? ' (uncertain: a route matched poorly)' : ''}`;
 }
 
 /** `reply` is the response text; `date` (YYYY-MM-DD) and `minutes` are Sydney time. Undefined when the reply holds no price. */

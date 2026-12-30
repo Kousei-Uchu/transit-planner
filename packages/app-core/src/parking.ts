@@ -1,7 +1,7 @@
 /**
  * Park and walk, first part (M10f; docs/road-navigation.md section 7): TfNSW Park&Ride car parks and the list to
- * choose from. The field names (`spots`, `occupancy.total`, `location`, `MessageDate`) are as other developers use
- * them, NOT checked against TfNSW's documentation or a real reply. The feed has no prices or opening hours.
+ * choose from. The field names (`spots`, `occupancy.total`, `location`, `MessageDate`) match TfNSW's Car Park API
+ * documentation v2.2 (v187). The feed has no prices or opening hours.
  */
 export interface CarPark {
   id: string;

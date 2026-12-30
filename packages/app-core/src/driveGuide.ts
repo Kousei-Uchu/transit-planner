@@ -6,7 +6,8 @@ import { haversineMeters, type LatLon } from '@transit/engine';
 import { SIGNALS, type CompactRoadGraph, type CompactRoute } from './compactRoad';
 import type { DriveStep } from './driveSteps';
 import { driveStayText, nextDriveAnnouncement, type DriveDirection, type DriveManoeuvre, type DriveSaid } from './drivingGuidance';
-import { DEFAULT_KMH, parseMaxspeed } from './roadGraph';
+import { FORESIGHT_MIN_M, FORESIGHT_SEC, laneHud, parseTurnLanes, type LaneArrow, type LaneHud, type LanePoint } from './laneGuidance';
+import { DEFAULT_KMH, driveDirections, parseMaxspeed } from './roadGraph';
 
 /** This far from the route with a good position, for this many fixes in a row, is off it. Proposed, not tried in a car. */
 export const DRIVE_OFF_ROUTE_M = 50;
@@ -36,7 +37,15 @@ export function tunnelRuns(g: CompactRoadGraph, route: CompactRoute): [number, n
   return runs;
 }
 
+/** The lanes marked for the direction driven. On a two-way road a plain `turn:lanes` does not say which way, so is not used. */
+function lanesAlong(tags: Readonly<Record<string, string>>, backward: boolean): LaneArrow[][] | undefined {
+  const [forwardOk, backwardOk] = driveDirections(tags);
+  return parseTurnLanes(tags[backward ? 'turn:lanes:backward' : 'turn:lanes:forward'] ?? (forwardOk && backwardOk ? undefined : tags['turn:lanes']));
+}
+
 export interface DriveGuide {
+  /** Places where lanes matter, in route order (v185): every turn, and where marked turn lanes end as the route goes straight. */
+  lanes: LanePoint[];
   /** Underground stretches as [from, to] metres along the route. */
   tunnels: [number, number][];
   points: LatLon[];
@@ -60,10 +69,12 @@ export interface DriveGuideState {
   said: DriveSaid;
   /** The manoeuvre a "stay on this road" was last said for. */
   stayedFor: number;
+  /** The lane point whose advice was last spoken. */
+  lanesFor: number;
   tSec: number | null;
 }
 
-export const INITIAL_DRIVE_STATE: DriveGuideState = { alongM: 0, joined: false, offCount: 0, peakM: 0, wrongWay: false, arrived: false, said: {}, stayedFor: -1, tSec: null };
+export const INITIAL_DRIVE_STATE: DriveGuideState = { alongM: 0, joined: false, offCount: 0, peakM: 0, wrongWay: false, arrived: false, said: {}, stayedFor: -1, lanesFor: -1, tSec: null };
 
 export interface DriveFix {
   lat: number;
@@ -80,6 +91,9 @@ export interface DriveGuideView {
   /** The step coming up (index into the route's steps) and how far off it is. Absent when off the route or arrived. */
   nextStep?: number;
   nextStepM?: number;
+  /** The lanes at the next turn or lane split, left to right, when it is near and the map marks them. */
+  lanes?: LaneHud['lanes'];
+  laneText?: string;
   /** Something to speak now. */
   speech?: string;
   /** The car was last placed in a tunnel, where positions are unreliable. */
@@ -107,6 +121,13 @@ export function startDriveGuide(g: CompactRoadGraph, route: CompactRoute, steps:
     if (i > 0 && g.nodeFlags[node]! & SIGNALS && at[i]! - (lights[lights.length - 1] ?? -Infinity) > JUNCTION_LIGHTS_M) lights.push(at[i]!);
   });
 
+  const lanesAt = (i: number): LaneArrow[][] | undefined => {
+    const e = route.edges[i]!;
+    return lanesAlong(tags(e), (g.edgeWay[e]! & 1) === 1);
+  };
+  const lanePoints: LanePoint[] = [];
+  const turnsAt = new Set<number>();
+
   const manoeuvres: DriveManoeuvre[] = [];
   const stepIndex: number[] = [];
   let p = 0;
@@ -133,9 +154,24 @@ export function startDriveGuide(g: CompactRoadGraph, route: CompactRoute, steps:
       ...(destination ? { destination } : {}),
     });
     stepIndex.push(s);
+
+    if (kind === 'arrive') return;
+    turnsAt.add(p);
+    const go = kind === 'u_turn' ? 'u_turn' : direction;
+    if (!go) return; // a roundabout's exit does not say which way it leaves
+    const lanes = p > 0 ? lanesAt(p - 1) : undefined;
+    lanePoints.push({ alongM, go, ...(lanes ? { lanes } : {}), ...(kind === 'exit' && highway === 'motorway' ? { motorwayExit: true } : {}) });
   });
+  // Turn lanes that end where the route carries straight on: the driver has to keep out of them.
+  for (let p = 1; p < route.edges.length; p++) {
+    if (turnsAt.has(p)) continue;
+    const lanes = lanesAt(p - 1);
+    if (!lanes || lanes.every((l) => l.includes('through') || l.includes('unmarked'))) continue;
+    if (JSON.stringify(lanes) !== JSON.stringify(lanesAt(p))) lanePoints.push({ alongM: at[p]!, go: 'through', lanes });
+  }
+  lanePoints.sort((a, b) => a.alongM - b.alongM);
   const tunnels = tunnelRuns(g, route).map(([a, b]): [number, number] => [at[a]!, at[b]!]);
-  return { points, at, manoeuvres, stepIndex, seconds: route.seconds, tunnels };
+  return { lanes: lanePoints, points, at, manoeuvres, stepIndex, seconds: route.seconds, tunnels };
 }
 
 /**
@@ -194,12 +230,22 @@ export function stepDriveGuide(guide: DriveGuide, state: DriveGuideState, fix: D
 
   const n = guide.manoeuvres.findIndex((m) => m.alongM >= alongM);
   const upcoming = guide.manoeuvres[n];
-  const ahead: Partial<DriveGuideView> = upcoming ? { nextStep: guide.stepIndex[n]!, nextStepM: upcoming.alongM - alongM } : {};
+  // Only the very next place counts, so a turn with no lane data is never skipped for a later one.
+  const l = guide.lanes.findIndex((x) => x.alongM >= alongM);
+  const close = l >= 0 && guide.lanes[l]!.alongM - alongM <= Math.max(FORESIGHT_MIN_M, speedMps * FORESIGHT_SEC);
+  const hud = close ? laneHud(guide.lanes, l, speedMps) : undefined;
+  const ahead: Partial<DriveGuideView> = {
+    ...(upcoming ? { nextStep: guide.stepIndex[n]!, nextStepM: upcoming.alongM - alongM } : {}),
+    ...(hud ? { lanes: hud.lanes } : {}),
+    ...(hud?.text ? { laneText: hud.text } : {}),
+  };
   const said = nextDriveAnnouncement(guide.manoeuvres, { alongM, speedMps }, state.said);
   // Arriving is only said on arrival: the 'now' stage would otherwise announce it some way short.
   if (said && upcoming?.kind === 'arrive' && said.stage === 'now') return { state: { ...base, said: said.said }, view: view('on_route', alongM, ahead) };
   if (said) return { state: { ...base, said: said.said }, view: view('on_route', alongM, { ...ahead, speech: said.text }) };
   const stay = upcoming && state.stayedFor !== n ? driveStayText(upcoming, { alongM, speedMps }) : undefined;
   if (stay) return { state: { ...base, stayedFor: n }, view: view('on_route', alongM, { ...ahead, speech: stay }) };
+  // Said on a fix with nothing else to say; speech is queued, so it follows the turn warning.
+  if (hud?.text && state.lanesFor !== l) return { state: { ...base, lanesFor: l }, view: view('on_route', alongM, { ...ahead, speech: hud.text }) };
   return { state: base, view: view('on_route', alongM, ahead) };
 }

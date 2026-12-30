@@ -65,15 +65,22 @@ export const dollars = (cents: number): string => `$${(cents / 100).toFixed(2)}`
 
 export interface RouteTolls {
   tollsCents: number;
+  /** The top of the range when the price is not one figure; `tollsCents` is then the bottom. */
+  maxTollsCents?: number;
   seconds: number;
 }
 
-/** Avoiding tolls as a trade, worded as the owner asked: "saves $9.20, adds 6 min". Undefined when avoiding saves nothing. */
+/**
+ * Avoiding tolls as a trade, worded as the owner asked: "saves $9.20, adds 6 min". With price ranges the saving is a range too,
+ * or "up to" when it may be nothing. Undefined when avoiding cannot save anything. `savesCents` is the largest saving.
+ */
 export function tollTrade(withTolls: RouteTolls, avoiding: RouteTolls): { savesCents: number; addsSeconds: number; text: string } | undefined {
-  const savesCents = withTolls.tollsCents - avoiding.tollsCents;
-  if (savesCents <= 0) return undefined;
+  const most = (withTolls.maxTollsCents ?? withTolls.tollsCents) - avoiding.tollsCents;
+  if (most <= 0) return undefined;
+  const least = withTolls.tollsCents - (avoiding.maxTollsCents ?? avoiding.tollsCents);
+  const saving = least === most ? dollars(most) : least > 0 ? `${dollars(least)} to ${dollars(most)}` : `up to ${dollars(most)}`;
   const addsSeconds = avoiding.seconds - withTolls.seconds;
   const minutes = Math.round(Math.abs(addsSeconds) / 60);
   const time = addsSeconds >= 60 ? `adds ${minutes} min` : addsSeconds <= -60 ? `saves ${minutes} min` : 'about the same time';
-  return { savesCents, addsSeconds, text: `saves ${dollars(savesCents)}, ${time}` };
+  return { savesCents: most, addsSeconds, text: `saves ${saving}, ${time}` };
 }

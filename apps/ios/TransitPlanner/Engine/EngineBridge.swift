@@ -132,9 +132,21 @@ final class EngineBridge: @unchecked Sendable {
     func loadRoadGraph(_ data: Data) async throws -> RoadGraphLoad {
         try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadRoadGraph", data, extra: []))
     }
+    func loadCycleGraph(_ data: Data) async throws -> RoadGraphLoad {
+        try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadCycleGraph", data, extra: []))
+    }
+    func loadWaterGrid(_ data: Data) async throws -> RoadGraphLoad {
+        try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadWaterGrid", data, extra: []))
+    }
+    func routeBoat(_ request: BoatRequest) async throws -> BoatResult { try await call("routeBoat", request) }
+    func routeCycle(_ request: CycleRequest) async throws -> CycleResult { try await call("routeCycle", request) }
     func routeDrive(_ request: DriveRequest) async throws -> DriveResult { try await call("routeDrive", request) }
     func tollRequest(_ request: TollRequest) async throws -> TollBody { try await call("tollRequest", request) }
     func tollRead(_ reply: TollReply) async throws -> DriveToll { try await call("tollRead", reply) }
+    func hazardsRead(_ request: HazardRequest) async throws -> RouteHazards { try await call("hazardsRead", request) }
+    func parkingRead(_ request: ParkingRequest) async throws -> ParkingReply { try await call("parkingRead", request) }
+    func licenceInfo(_ request: LicenceRequest) async throws -> LicenceInfo { try await call("licenceInfo", request) }
+    func tollCompare(_ request: TollCompareRequest) async throws -> TollCompareText { try await call("tollCompare", request) }
     // Driving guidance (v175). Follows the last drive planned. No screen uses these yet.
     func driveGuideStart() async throws { let _: [String: Bool] = try await call("driveGuideStart", [String: String]()) }
     func driveGuideStep(_ fix: DriveFix) async throws -> DriveGuideView { try await call("driveGuideStep", fix) }

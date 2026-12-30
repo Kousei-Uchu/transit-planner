@@ -11,9 +11,14 @@ import { cleanParty, describeParty, estimateJourneyFare, estimatePartyFare, form
 import { decodeRoadGraph, nearestCompactNode, routeCompact, type CompactRoadGraph, type CompactRoute } from '@transit/app-core/src/compactRoad';
 import { driveSteps, type DriveStep } from '@transit/app-core/src/driveSteps';
 import { NO_DRIVE_PREFS, type DrivePrefs } from '@transit/app-core/src/drivingPrefs';
-import { NSW_LICENCES, type LicenceId } from '@transit/app-core/src/licence';
+import { licenceDisclaimer, licenceReminders, NSW_LICENCES, NSW_RULES_CHECKED_ON, type LicenceId } from '@transit/app-core/src/licence';
 import { INITIAL_DRIVE_STATE, startDriveGuide, stepDriveGuide, tunnelRuns, type DriveGuide, type DriveGuideState, type DriveGuideView } from '@transit/app-core/src/driveGuide';
-import { readDriveToll, tollMatchBody } from '@transit/app-core/src/driveToll';
+import { driveEta, hazardsOnRoute, parseHazards } from '@transit/app-core/src/trafficHazards';
+import { parkingOptions, parseCarPark, type CarPark } from '@transit/app-core/src/parking';
+import { nearestCycleNode, routeCycle } from '@transit/app-core/src/cycleRoute';
+import { DEFAULT_CYCLE_PROFILE } from '@transit/app-core/src/cycling';
+import { decodeWaterFile, planBoat, type BoatPlan, type WaterFile } from '@transit/app-core/src/waterGrid';
+import { NO_TOLL_REPLY, readDriveToll, tollCompareText, tollMatchBody, type DriveToll } from '@transit/app-core/src/driveToll';
 import { DEFAULT_TOLL_FACTOR, DEFAULT_TURN_COSTS, type RoadOptions } from '@transit/app-core/src/roadGraph';
 import { buildGroups, searchGroups, type PlaceGroup, type PlaceHit } from '@transit/app-core/src/places';
 import { modeBit } from '@transit/app-core/src/modes';
@@ -75,6 +80,11 @@ export const DRIVE_SNAP_METRES = 500;
 /** One drive, or why there is none. `path` follows the roads from the first road point to the last. */
 export type BridgeDrive =
   | { found: true; path: { lat: number; lon: number }[]; metres: number; seconds: number; tolledMetres: number; steps: DriveStep[]; tunnels: [number, number][]; ms: number }
+  | { found: false; reason: 'no-road-near-start' | 'no-road-near-end' | 'no-route' };
+
+/** One ride, or why there is none. `walking` marks stretches of `path` where the bike is pushed. */
+export type BridgeCycle =
+  | { found: true; path: { lat: number; lon: number }[]; metres: number; seconds: number; walkingMetres: number; walking: [number, number][]; unpaved: [number, number][]; unpavedMetres: number; unknownSurfaceMetres: number; climbM?: number; descentM?: number; steepestPercent?: number; profile?: [number, number][]; steps: DriveStep[]; ms: number }
   | { found: false; reason: 'no-road-near-start' | 'no-road-near-end' | 'no-route' };
 
 export interface Bridge {
@@ -151,15 +161,19 @@ export interface Bridge {
    * they must not change afterwards. Replies with the file size. Then, with the timetable loaded as for every `call`:
    * `driveGuideStart` {} guides the last drive planned; `driveGuideStep` {lat, lon, accuracyM?, speedMps?, tSec | nowMs} gives a
    * `DriveGuideView` for one fix; `driveGuideStop` {} ends it. To reroute, call `routeDrive` from the position, then start again.
-   * `routeDrive` {from, to, licence?, avoid? {toll?, motorway?, unsealed?: 'avoid' | 'never'}, trafficFactor?, heading?} replies with a `BridgeDrive`.
+   * `routeDrive` {from, to, licence?, avoid? {toll?, motorway?, unsealed?: 'avoid' | 'never'}, trafficFactor?, heading?, alternative?} replies with a `BridgeDrive`.
    * Times include the rough traffic factor. There are no turn-by-turn steps yet.
    */
   loadRoadGraph(bytes: Uint8Array): string;
+  /** `cyclegraph.bin` (v188). `routeCycle` {from, to, style?: 'safer' | 'faster'} then replies with a `BridgeCycle`. */
+  loadCycleGraph(bytes: Uint8Array): string;
   /**
    * Keeps the route shapes (`timetable.shapes.json`, as bytes) so `dataPatternTrips` and `dataTrip` can return the real path as `line`.
    * The file must come from the same build as the timetable: a shape that does not pass near its pattern's end stops is not used.
    */
   loadShapes(bytes: Uint8Array): string;
+  /** `watergrid.bin` (v189). `routeBoat` {from, to, cruiseKnots, draughtM, fuelLitresPerHour?} then replies with a `BoatPlan` plus `made`. */
+  loadWaterGrid(bytes: Uint8Array): string;
 }
 
 /** One service alert on a stop or route page of the data browser, ready to show (v134). */
@@ -381,6 +395,8 @@ export function createBridge(): Bridge {
   /** The walking router, and the walk being guided with its state (v93). Plain state, so Swift keeps nothing of its own. */
   let walkRouter: WalkRouter | undefined;
   let roadGraph: CompactRoadGraph | undefined;
+  let cycleGraph: CompactRoadGraph | undefined;
+  let waterFile: WaterFile | undefined;
   /** The last drive planned, and the one being guided (v175). */
   let lastDrive: { graph: CompactRoadGraph; route: CompactRoute; steps: DriveStep[] } | undefined;
   let driveGuide: { guide: DriveGuide; state: DriveGuideState } | undefined;
@@ -607,6 +623,34 @@ export function createBridge(): Bridge {
       const cut = sliceShape(patternLine(tt, a.patternIndex as number), from, to) ?? [];
       return { path: cut.map((p) => ({ lat: p.lat, lon: p.lon })) };
     },
+    routeBoat: (a): BoatPlan & { made: string } => {
+      need(waterFile !== undefined, 'routeBoat: call loadWaterGrid first');
+      need(isPoint(a.from) && isPoint(a.to), 'routeBoat: from and to need numeric lat and lon');
+      const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+      need(positive(a.cruiseKnots) && positive(a.draughtM), 'routeBoat: cruiseKnots and draughtM must be more than 0');
+      need(a.fuelLitresPerHour === undefined || positive(a.fuelLitresPerHour), 'routeBoat: fuelLitresPerHour must be more than 0');
+      const plan = planBoat(waterFile!, a.from as { lat: number; lon: number }, a.to as { lat: number; lon: number }, {
+        cruiseKnots: a.cruiseKnots as number, draughtM: a.draughtM as number,
+        ...(a.fuelLitresPerHour !== undefined ? { fuelLitresPerHour: a.fuelLitresPerHour as number } : {}),
+      });
+      return { ...plan, made: waterFile!.made };
+    },
+    routeCycle: (a): BridgeCycle => {
+      need(cycleGraph !== undefined, 'routeCycle: call loadCycleGraph first');
+      need(isPoint(a.from) && isPoint(a.to), 'routeCycle: from and to need numeric lat and lon');
+      need(a.style === undefined || a.style === 'safer' || a.style === 'faster', 'routeCycle: style is "safer" or "faster"');
+      need(a.avoidUnpaved === undefined || typeof a.avoidUnpaved === 'boolean', 'routeCycle: avoidUnpaved is true or false');
+      const profile = { ...DEFAULT_CYCLE_PROFILE, ...(a.avoidUnpaved === true ? { avoidUnpaved: true } : {}), ...(a.style !== undefined ? { style: a.style as 'safer' | 'faster' } : {}) };
+      const from = a.from as { lat: number; lon: number }, to = a.to as { lat: number; lon: number };
+      const t = now();
+      const start = nearestCycleNode(cycleGraph!, from.lat, from.lon, DRIVE_SNAP_METRES, profile);
+      if (start === undefined) return { found: false, reason: 'no-road-near-start' };
+      const end = nearestCycleNode(cycleGraph!, to.lat, to.lon, DRIVE_SNAP_METRES, profile);
+      if (end === undefined) return { found: false, reason: 'no-road-near-end' };
+      const r = routeCycle(cycleGraph!, start, end, profile);
+      if (!r) return { found: false, reason: 'no-route' };
+      return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, walkingMetres: r.walkingMetres, walking: r.walking, unpaved: r.unpaved, unpavedMetres: r.unpavedMetres, unknownSurfaceMetres: r.unknownSurfaceMetres, ...(r.profile ? { climbM: r.climbM!, descentM: r.descentM!, steepestPercent: r.steepestPercent!, profile: r.profile } : {}), steps: driveSteps(cycleGraph!, r), ms: Math.round(now() - t) };
+    },
     routeDrive: (a): BridgeDrive => {
       need(roadGraph !== undefined, 'routeDrive: call loadRoadGraph first');
       need(isPoint(a.from) && isPoint(a.to), 'routeDrive: from and to need numeric lat and lon');
@@ -637,7 +681,8 @@ export function createBridge(): Bridge {
       const r = routeCompact(roadGraph!, start, end, options);
       if (!r) return { found: false, reason: 'no-route' };
       const steps = driveSteps(roadGraph!, r);
-      lastDrive = { graph: roadGraph!, route: r, steps };
+      // A route planned only for comparison must not replace the one guidance follows.
+      if (a.alternative !== true) lastDrive = { graph: roadGraph!, route: r, steps };
       return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, tolledMetres: r.tolledMetres, steps, tunnels: tunnelRuns(roadGraph!, r), ms: Math.round(now() - t) };
     },
     tollRequest: (a) => {
@@ -645,10 +690,68 @@ export function createBridge(): Bridge {
       return { body: tollMatchBody(a.points as { lat: number; lon: number }[], a.departureTime as string) };
     },
     tollRead: (a) => {
-      need(typeof a.reply === 'string' && Array.isArray(a.points) && a.points.every(isPoint), 'tollRead: needs reply and points');
+      need((a.reply === undefined || typeof a.reply === 'string') && Array.isArray(a.points) && a.points.every(isPoint), 'tollRead: needs points');
       need(typeof a.date === 'string' && Number.isFinite(a.minutes), 'tollRead: needs date and minutes');
-      const toll = readDriveToll(a.reply as string, a.points as { lat: number; lon: number }[], a.date as string, a.minutes as number);
+      const toll = readDriveToll((a.reply as string | undefined) ?? NO_TOLL_REPLY, a.points as { lat: number; lon: number }[], a.date as string, a.minutes as number);
       return toll ? { found: true, ...toll } : { found: false };
+    },
+    tollCompare: (a) => {
+      const priced = (v: unknown): v is DriveToll & { seconds: number } =>
+        typeof v === 'object' && v !== null && ['minCents', 'maxCents', 'seconds'].every((k) => Number.isFinite((v as Record<string, unknown>)[k]));
+      need(priced(a.shown) && priced(a.avoiding), 'tollCompare: shown and avoiding need minCents, maxCents and seconds');
+      return { text: tollCompareText(a.shown as DriveToll & { seconds: number }, a.avoiding as DriveToll & { seconds: number }) };
+    },
+    licenceInfo: (a) => {
+      need(typeof a.licence === 'string' && Object.prototype.hasOwnProperty.call(NSW_LICENCES, a.licence), `licenceInfo: licence must be one of ${Object.keys(NSW_LICENCES).join(', ')}`);
+      need(Number.isFinite(a.departMin) && Number.isFinite(a.durationMin), 'licenceInfo: departMin and durationMin must be numbers');
+      const licence = a.licence as LicenceId;
+      const disclaimer = licenceDisclaimer(licence);
+      return {
+        reminders: licenceReminders(licence, { departMin: a.departMin as number, durationMin: a.durationMin as number }),
+        bannedAreas: [...NSW_LICENCES[licence].bannedAreas],
+        checkedOn: NSW_RULES_CHECKED_ON,
+        ...(disclaimer !== undefined ? { disclaimer } : {}),
+      };
+    },
+    hazardsRead: (a) => {
+      need(Array.isArray(a.files) && a.files.every((f) => typeof f === 'string'), 'hazardsRead: files must be a list of texts');
+      need(Array.isArray(a.points) && a.points.every(isPoint), 'hazardsRead: needs points');
+      need(Number.isFinite(a.seconds) && Number.isFinite(a.nowMs), 'hazardsRead: seconds and nowMs must be numbers');
+      const all = (a.files as string[]).flatMap((text) => {
+        let json: unknown;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          json = undefined;
+        }
+        // An unreadable file must not look like a clear road.
+        need(typeof json === 'object' && json !== null && Array.isArray((json as { features?: unknown }).features), 'hazardsRead: a file is not a hazard list');
+        return parseHazards(json);
+      });
+      const route = (a.points as { lat: number; lon: number }[]).map((p): [number, number] => [p.lat, p.lon]);
+      const on = hazardsOnRoute(all, route, a.nowMs as number).sort((x, y) => Number(y.closed) - Number(x.closed));
+      return {
+        ...driveEta(a.seconds as number, on),
+        hazards: on.map((h) => ({
+          id: h.id, title: h.title || h.category || 'Hazard', lat: h.at[0], lon: h.at[1], closed: h.closed, hoursVary: h.hoursVary,
+          ...(h.delayMin !== undefined ? { delayMin: h.delayMin } : {}),
+        })),
+      };
+    },
+    parkingRead: (a) => {
+      need(Array.isArray(a.replies) && a.replies.every((r) => typeof r === 'string') && isPoint(a.to), 'parkingRead: needs replies and to');
+      let unreadable = 0;
+      const parks = (a.replies as string[]).flatMap((reply): CarPark[] => {
+        let park: CarPark | undefined;
+        try {
+          park = parseCarPark(JSON.parse(reply));
+        } catch {
+          park = undefined;
+        }
+        if (!park) unreadable++;
+        return park ? [park] : [];
+      });
+      return { options: parkingOptions(parks, a.to as { lat: number; lon: number }), places: parks.map(({ id, lat, lon }) => ({ id, lat, lon })), unreadable };
     },
     driveGuideStart: () => {
       need(lastDrive !== undefined, 'driveGuideStart: plan a drive first');
@@ -1104,6 +1207,18 @@ export function createBridge(): Bridge {
     loadRoadGraph(bytes) {
       return reply(() => {
         roadGraph = decodeRoadGraph(bytes);
+        return { bytes: bytes.length };
+      });
+    },
+    loadCycleGraph(bytes) {
+      return reply(() => {
+        cycleGraph = decodeRoadGraph(bytes);
+        return { bytes: bytes.length };
+      });
+    },
+    loadWaterGrid(bytes) {
+      return reply(() => {
+        waterFile = decodeWaterFile(bytes);
         return { bytes: bytes.length };
       });
     },

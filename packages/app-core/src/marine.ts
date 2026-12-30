@@ -64,6 +64,8 @@ export interface WaterGrid {
   land: Uint8Array;
   /** Metres of water per cell; NaN or absent means unknown, which is warned about and never treated as deep. */
   depthM?: Float32Array;
+  /** Posted speed limit per cell in knots, 0 for none (v189). */
+  limitKnots?: Uint8Array;
 }
 export interface Cell { x: number; y: number }
 
@@ -190,6 +192,13 @@ function softLayers(grid: WaterGrid, boat: BoatProfile, options: MarineOptions):
   const label = new Array<string | undefined>(n);
   const note = (a: WaterArea, what: string) => `${what}: ${a.name} (${a.source}, as of ${a.asOf}).`;
   const crossed = new Map<string, string>();
+  if (grid.limitKnots) for (let i = 0; i < n; i++) {
+    const limit = grid.limitKnots[i]!;
+    if (limit === 0) continue;
+    speedKnots[i] = Math.min(speedKnots[i]!, limit);
+    penalty[i] = 1.0001; // keeps string-pulling from cutting across a zone the search went round
+    crossed.set(String(i), `Passes through a ${limit} knot speed zone (Transport for NSW).`);
+  }
   for (const area of options.areas ?? []) {
     if (area.kind === 'no_go') continue;
     for (let y = 0; y < grid.height; y++) for (let x = 0; x < grid.width; x++) {
@@ -224,13 +233,18 @@ function softLayers(grid: WaterGrid, boat: BoatProfile, options: MarineOptions):
 
 function lineClear(grid: WaterGrid, blocked: Uint8Array, penalty: Float32Array, a: Cell, b: Cell): boolean {
   const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 4));
+  // A leg may run through a zone it starts or ends in, but may not cut into one the search went round.
+  const allowed = Math.max(1, penalty[idx(grid, a.x, a.y)]!, penalty[idx(grid, b.x, b.y)]!);
   for (let i = 0; i <= steps; i++) {
     const x = Math.round(a.x + ((b.x - a.x) * i) / steps);
     const y = Math.round(a.y + ((b.y - a.y) * i) / steps);
-    if (!inside(grid, x, y) || blocked[idx(grid, x, y)] === 1 || penalty[idx(grid, x, y)]! > 1) return false;
+    if (!inside(grid, x, y) || blocked[idx(grid, x, y)] === 1 || penalty[idx(grid, x, y)]! > allowed) return false;
   }
   return true;
 }
+
+/** How many blocked sight lines in a row end the search for a further turning point. */
+const SIGHT_GIVE_UP = 60;
 
 /** Plans a route over water, fastest by time with soft layers weighed in. Undefined when start or goal is not navigable or there is no way through. */
 export function planMarineRoute(grid: WaterGrid, from: Cell, to: Cell, boat: BoatProfile, options: MarineOptions = {}): MarineRoute | undefined {
@@ -241,19 +255,44 @@ export function planMarineRoute(grid: WaterGrid, from: Cell, to: Cell, boat: Boa
   const n = grid.width * grid.height;
   const g = new Float64Array(n).fill(Infinity);
   const prev = new Int32Array(n).fill(-1);
-  const open: [number, number][] = [];
   const cruiseMps = boat.cruiseKnots * KNOTS_TO_MPS;
   const h = (x: number, y: number) => (Math.hypot(to.x - x, to.y - y) * grid.cellM) / cruiseMps;
+  const open: [number, number][] = [];
   const push = (f: number, i: number) => {
     let k = open.length;
-    while (k > 0 && open[k - 1]![0] < f) k--;
-    open.splice(k, 0, [f, i]);
+    open.push([f, i]);
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (open[p]![0] <= f) break;
+      open[k] = open[p]!;
+      k = p;
+    }
+    open[k] = [f, i];
   };
+  const pop = (): number => {
+    const top = open[0]![1], last = open.pop()!;
+    if (open.length > 0) {
+      let k = 0;
+      for (;;) {
+        let c = 2 * k + 1;
+        if (c >= open.length) break;
+        if (c + 1 < open.length && open[c + 1]![0] < open[c]![0]) c++;
+        if (open[c]![0] >= last[0]) break;
+        open[k] = open[c]!;
+        k = c;
+      }
+      open[k] = last;
+    }
+    return top;
+  };
+  const done = new Uint8Array(n);
   const start = idx(grid, from.x, from.y), goal = idx(grid, to.x, to.y);
   g[start] = 0;
   push(h(from.x, from.y), start);
   while (open.length > 0) {
-    const [, i] = open.pop()!;
+    const i = pop();
+    if (done[i]) continue;
+    done[i] = 1;
     if (i === goal) break;
     const x = i % grid.width, y = (i - x) / grid.width;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -277,7 +316,7 @@ export function planMarineRoute(grid: WaterGrid, from: Cell, to: Cell, boat: Boa
   let anchor = 0;
   while (anchor < path.length - 1) {
     let far = anchor + 1;
-    for (let j = path.length - 1; j > anchor + 1; j--) if (lineClear(grid, blocked, penalty, path[anchor]!, path[j]!)) { far = j; break; }
+    for (let j = anchor + 2; j < path.length && j - far <= SIGHT_GIVE_UP; j++) if (lineClear(grid, blocked, penalty, path[anchor]!, path[j]!)) far = j;
     waypoints.push(path[far]!);
     anchor = far;
   }

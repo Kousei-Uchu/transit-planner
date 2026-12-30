@@ -49,7 +49,7 @@ M10 split (all specified in `docs/road-navigation.md`, none built):
 | M10f | Park and walk (find parking, prices, choice, booking links, drive then walk). Park&Ride reader and option list built, unverified (v144, logic only) | 7 |
 | M10g | Cycling. Spec and costs built, unverified (v145, logic only) | `cycling.md` |
 | M10h | Road graph and engine. Built, unverified (v146 graph, driving and cycling costs, least-cost route; v148 turn restrictions; v149 light waits, licence caps and tolled distance; logic only: no via-way or timed restrictions, tiles or real data) | 8 |
-| M10i | (Built, unverified, v147, logic only: the saving and time trade; no toll prices) Tolls: the toll cost of a driving route, and avoiding tolls as a cost against time (owner, 12 December: "I forgot to add tolls to the roadmap") | `trip-cost-comparison.md` section 1 |
+| M10i | (Built, unverified: trade logic v147, toll prices v178, both on the iPhone driving screen v182) Tolls: the toll cost of a driving route, and avoiding tolls as a cost against time (owner, 12 December: "I forgot to add tolls to the roadmap") | `trip-cost-comparison.md` section 1 |
 | M10j | (Built, unverified, v147, logic only: typed inputs, no screen) Opal against driving: fuel, tolls and optional running costs, for the whole party (owner, 12 December: "unimportant, for when we start road nav work") | `trip-cost-comparison.md` section 2 |
 | M10k | iOS road modes: driving, cycling and boating screens (mode picker, route, turn guidance, session) wired to the existing logic through `packages/bridge`; plan in `docs/ios-modes-plan.md` (v159). Not started; needs a road graph built from real OpenStreetMap data first | 7 |
 
