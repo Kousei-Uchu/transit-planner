@@ -4,7 +4,7 @@
  * Land and water are OpenStreetMap's; shallow water and speed zones are Transport for NSW's (CC BY 3.0 AU).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { buildWaterFile, encodeWaterFile, type LatLon, type Rings } from '../../../packages/app-core/src';
+import { applyMarks, buildWaterFile, encodeWaterFile, type LatLon, type Rings } from '../../../packages/app-core/src';
 
 const stop = (why: string): never => { console.error(why); process.exit(1); };
 const tiles = existsSync('data/osm-water') ? readdirSync('data/osm-water').filter((f) => f.endsWith('.json')) : [];
@@ -58,10 +58,18 @@ const shallow = maritime(/shallow/).map(rings).filter((r) => r.length);
 const zones = maritime(/speed-zone/).map((f) => ({ knots: Number(f.properties?.SPEED_LIMIT_KNOTS), rings: rings(f) })).filter((z) => z.knots > 0);
 if (shallow.length === 0) stop('The shallow water file has no areas: not building a water file without them.');
 
+const marks = maritime(/aid-to-navigation/).flatMap((f) => {
+  const p = f.geometry?.type === 'Point' ? (f.geometry.coordinates as number[]) : undefined;
+  return p ? [{ lat: p[1]!, lon: p[0]!, type: Number(f.properties?.TYPE) }] : [];
+});
+
 const file = buildWaterFile({ coastlines, water, shallow, zones }, { south: -34.15, west: 150.75, north: -33.4, east: 151.4 }, 20, new Date().toISOString().slice(0, 10));
 // A gap in the coastline lets sea and land run together, which shows up as almost no water.
 if (file.cells.filter((v) => (v & 1) === 0).length < file.cells.length * 0.02) stop('Almost no water came out: a download tile is probably missing. Run: bash scripts/fetch-water.sh');
+const summary = applyMarks(file, marks);
+file.marks = summary.marks;
 writeFileSync('data/watergrid.bin', encodeWaterFile(file));
 const share = (test: (v: number) => boolean) => `${((100 * file.cells.filter(test).length) / file.cells.length).toFixed(1)}%`;
 console.log(`data/watergrid.bin: ${(file.cells.length / 1e6).toFixed(1)} MB, water ${share((v) => (v & 1) === 0)}, shallow water ${share((v) => (v & 3) === 2)}`);
 console.log(`${coastlines.length} coastline ways, ${water.length} water areas, ${shallow.length} shallow areas, ${zones.length} speed zones`);
+console.log(`${summary.marks.length} navigation marks, ${summary.pairs} red and green pairs (${summary.pairsAgreeing} of ${summary.pairsChecked} agree with the direction from the sea), ${summary.channelCells} channel squares`);

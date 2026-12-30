@@ -75,3 +75,7 @@ Lateral marks (red to port and green to starboard going inbound, reversed outbou
 2. A machine-readable restricted-areas source (boating map data).
 3. ~~Which boats first~~ Answered: powerboat first, entered by the user; sailing later (X9). Kayaks not decided.
 4. Regulatory comfort with the safety statement above, and whether to keep this private.
+
+## Navigation marks (v193)
+
+`packages/app-core/src/waterMarks.ts`, applied by `build-watergrid`. Lateral marks follow IALA region A. A mark's side comes from a partner of the other colour within 150 m, otherwise from the direction in which the distance over water from the sea grows (the two agreed on 199 of 254 paired marks, so lone marks are the weaker case). Red and green recorded on one spot get no line. Crossing a wrong side costs 25 times as much (proposed) and is warned about, never forbidden. Cells within 60 m of a lateral mark, and lines between marks up to 400 m apart, are open even where mapped shallow (proposed): a real safety trade-off, shown as a warning on any route that uses one.

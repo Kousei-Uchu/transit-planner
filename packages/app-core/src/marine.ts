@@ -104,6 +104,8 @@ export interface Marker {
 
 export interface MarineOptions {
   markers?: readonly Marker[];
+  /** Per cell, how many times dearer the search counts it (v193). */
+  costFactor?: Float32Array;
   /** Metres to keep from an isolated danger mark. Proposed default 100. */
   dangerClearM?: number;
   /** Metres to keep off land and shallows. Proposed default 50. */
@@ -227,6 +229,7 @@ function softLayers(grid: WaterGrid, boat: BoatProfile, options: MarineOptions):
       }
     }
   }
+  if (options.costFactor) for (let i = 0; i < n; i++) penalty[i] = Math.max(penalty[i]!, options.costFactor[i]!);
   for (let i = 0; i < n; i++) if (label[i]) crossed.set(String(i), label[i]!);
   return { speedKnots, penalty, crossed };
 }
@@ -234,7 +237,8 @@ function softLayers(grid: WaterGrid, boat: BoatProfile, options: MarineOptions):
 function lineClear(grid: WaterGrid, blocked: Uint8Array, penalty: Float32Array, a: Cell, b: Cell): boolean {
   const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 4));
   // A leg may run through a zone it starts or ends in, but may not cut into one the search went round.
-  const allowed = Math.max(1, penalty[idx(grid, a.x, a.y)]!, penalty[idx(grid, b.x, b.y)]!);
+  // Capped, so that a leg starting on a mark's wrong side does not carry on through it.
+  const allowed = Math.min(TRAFFIC_FACTOR, Math.max(1, penalty[idx(grid, a.x, a.y)]!, penalty[idx(grid, b.x, b.y)]!));
   for (let i = 0; i <= steps; i++) {
     const x = Math.round(a.x + ((b.x - a.x) * i) / steps);
     const y = Math.round(a.y + ((b.y - a.y) * i) / steps);

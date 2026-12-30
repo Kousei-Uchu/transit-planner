@@ -6,6 +6,7 @@
  * Depth everywhere else is unknown. Not certified for navigation.
  */
 import { blockedCells, KNOTS_TO_MPS, marineLegs, planMarineRoute, type BoatProfile, type Cell, type MarineLeg, type WaterGrid } from './marine';
+import { CHANNEL, passedWrongSide, wrongSideCells, type WaterMark } from './waterMarks';
 
 export interface LatLon { lat: number; lon: number }
 /** Rings of one area; a point inside an odd number of them is inside, so holes and islands work. */
@@ -29,8 +30,10 @@ export interface WaterFile {
   height: number;
   /** When the file was made, for the screen to show. */
   made: string;
-  /** Bit 0 land, bit 1 shallow, bits 2 to 7 the speed limit in knots. */
+  /** Bit 0 land, bit 1 shallow, bits 2 to 6 the speed limit in knots, bit 7 marked channel. */
   cells: Uint8Array;
+  /** Navigation marks and their wrong sides (v193). */
+  marks?: WaterMark[];
 }
 
 const LAND = 1, SHALLOW = 2;
@@ -130,9 +133,9 @@ export function buildWaterFile(source: WaterSource, box: Box, cellM = 20, made =
   }
   for (const rings of source.shallow) fill(f, rings, (i) => { f.cells[i]! |= SHALLOW; });
   for (const zone of source.zones) {
-    const knots = Math.min(63, Math.max(1, Math.round(zone.knots)));
+    const knots = Math.min(31, Math.max(1, Math.round(zone.knots)));
     fill(f, zone.rings, (i) => {
-      const held = f.cells[i]! >> 2;
+      const held = (f.cells[i]! >> 2) & 31;
       if (held === 0 || knots < held) f.cells[i] = (f.cells[i]! & 3) | (knots << 2);
     });
   }
@@ -163,8 +166,9 @@ export function decodeWaterFile(bytes: Uint8Array): WaterFile {
   return { ...head, cells };
 }
 
-/** Proposed: how far off land and shallows to keep, and how far a start or end may be moved to reach open water. */
-export const BOAT_MARGIN_M = 30;
+/** Proposed: what a square costs, as a multiple, at 20 m and 40 m off land or shallows, and on a mark's wrong side. */
+const NEAR_FACTOR = 3, CLOSE_FACTOR = 1.5, WRONG_SIDE_FACTOR = 25;
+/** Proposed: how far a start or end may be moved to reach open water. */
 export const BOAT_SNAP_M = 200;
 /** The most cells searched at once: a phone's memory and patience. */
 export const MAX_SEARCH_CELLS = 3_000_000;
@@ -193,10 +197,22 @@ export function planBoat(f: WaterFile, from: LatLon, to: LatLon, boat: { cruiseK
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const v = f.cells[(y + y0) * f.width + x + x0]!, i = y * width + x;
       grid.land[i] = v & LAND;
-      if (v & SHALLOW) grid.depthM![i] = -1000;
-      grid.limitKnots![i] = v >> 2;
+      if (v & SHALLOW && !(v & CHANNEL)) grid.depthM![i] = -1000;
+      grid.limitKnots![i] = (v >> 2) & 31;
     }
-    const blocked = blockedCells(grid, profile, { marginM: BOAT_MARGIN_M });
+    // No fixed margin, which closed the upper Parramatta River: staying off the shore is a cost instead.
+    const blocked = blockedCells(grid, profile, { marginM: 0 });
+    const cost = new Float32Array(searched).fill(1);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      if (!blocked[y * width + x]) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const nx = x + dx, ny = y + dy, d = Math.hypot(dx, dy);
+        if (d > 2 || nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        cost[ny * width + nx] = Math.max(cost[ny * width + nx]!, d < 1.5 ? NEAR_FACTOR : CLOSE_FACTOR);
+      }
+    }
+    const walls = wrongSideCells(f.marks ?? [], f.cellM, x0, y0, width, height);
+    for (const wall of walls) for (const i of wall) cost[i] = WRONG_SIDE_FACTOR;
     const snap = (c: Cell): { cell: Cell; movedM: number } | undefined => {
       const r = Math.floor(BOAT_SNAP_M / f.cellM);
       let best: { cell: Cell; movedM: number } | undefined;
@@ -211,25 +227,72 @@ export function planBoat(f: WaterFile, from: LatLon, to: LatLon, boat: { cruiseK
     if (!start) return { found: false, reason: 'no-water-near-start' };
     const end = snap(b);
     if (!end) return { found: false, reason: 'no-water-near-end' };
-    const route = planMarineRoute(grid, start.cell, end.cell, profile, { marginM: BOAT_MARGIN_M });
+    const route = planMarineRoute(grid, start.cell, end.cell, profile, { marginM: 0, costFactor: cost });
     if (!route) continue;
+    const line = smoothLine(grid, blocked, cost, route.waypoints);
+    const wrong = passedWrongSide(f.marks ?? [], f.cellM, line.map((p) => ({ x: p.x + x0, y: p.y + y0 }))).length;
+    const inChannel = line.some((p) => (f.cells[(Math.round(p.y) + y0) * f.width + Math.round(p.x) + x0]! & (SHALLOW | CHANNEL)) === (SHALLOW | CHANNEL));
+    const lengthOf = (points: readonly Cell[]) => points.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y) * f.cellM, 0);
+    const metres = lengthOf(line);
     const warnings = [
-      'Areas marked shallow (under about 2 m) are avoided. Depth everywhere else is unknown.',
+      'Areas marked shallow (under about 2 m) are avoided outside marked channels. Depth everywhere else is unknown.',
+      ...(inChannel ? ['Part of this route follows navigation marks through water mapped as shallow.'] : []),
+      ...(wrong ? [`The line passes ${wrong} navigation mark${wrong === 1 ? '' : 's'} on what looks like the wrong side: check there.`] : []),
       ...route.warnings.filter((w) => !/unknown depth|tide height/.test(w)),
-      'Tide is not counted. Channel markers, moorings, bridges and ferries are not considered.',
+      'Tide is not counted. The side to pass each mark is worked out, not official. Moorings, bridge heights and ferries are not considered.',
       ...(boat.draughtM > 1.5 ? ['Your draught is close to the 2 m limit of the shallow water data: it cannot tell you where you will float.'] : []),
     ];
     return {
       found: true,
-      path: route.waypoints.map((c) => ({ lat: f.south + (c.y + y0 + 0.5) * f.dLat, lon: f.west + (c.x + x0 + 0.5) * f.dLon })),
-      metres: route.metres,
-      minutes: route.minutes,
-      legs: marineLegs(route.waypoints, f.cellM),
+      path: line.map((c) => ({ lat: f.south + (c.y + y0 + 0.5) * f.dLat, lon: f.west + (c.x + x0 + 0.5) * f.dLon })),
+      metres,
+      minutes: (route.minutes * metres) / Math.max(1, route.metres),
+      legs: marineLegs(simplify(line, 1.5), f.cellM),
       warnings,
       movedStartM: Math.round(start.movedM),
       movedEndM: Math.round(end.movedM),
-      ...(boat.fuelLitresPerHour ? { litres: (route.metres / (boat.cruiseKnots * KNOTS_TO_MPS) / 3600) * boat.fuelLitresPerHour } : {}),
+      ...(boat.fuelLitresPerHour ? { litres: (metres / (boat.cruiseKnots * KNOTS_TO_MPS) / 3600) * boat.fuelLitresPerHour } : {}),
     };
   }
   return { found: false, reason: 'no-route' };
+}
+
+/** Rounds the turning points into a smooth line, moving no point onto a blocked square or a dearer one. */
+function smoothLine(grid: WaterGrid, blocked: Uint8Array, cost: Float32Array, waypoints: readonly Cell[]): Cell[] {
+  const line: Cell[] = [{ ...waypoints[0]! }];
+  for (let i = 1; i < waypoints.length; i++) {
+    const a = waypoints[i - 1]!, b = waypoints[i]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+    for (let s = 1; s <= steps; s++) line.push({ x: a.x + ((b.x - a.x) * s) / steps, y: a.y + ((b.y - a.y) * s) / steps });
+  }
+  const at = (x: number, y: number) => Math.round(y) * grid.width + Math.round(x);
+  const limit = line.map((p) => cost[at(p.x, p.y)]!);
+  for (let pass = 0; pass < 150; pass++) {
+    for (let i = 1; i < line.length - 1; i++) {
+      const p = line[i]!;
+      const x = (line[i - 1]!.x + 2 * p.x + line[i + 1]!.x) / 4, y = (line[i - 1]!.y + 2 * p.y + line[i + 1]!.y) / 4;
+      const k = at(x, y);
+      if (!blocked[k] && cost[k]! <= limit[i]!) { p.x = x; p.y = y; }
+    }
+  }
+  return line;
+}
+
+/** The fewest points that stay within `tolerance` cells of the line, for the list of headings. */
+function simplify(line: readonly Cell[], tolerance: number): Cell[] {
+  const keep = new Uint8Array(line.length);
+  keep[0] = keep[line.length - 1] = 1;
+  const stack: [number, number][] = [[0, line.length - 1]];
+  while (stack.length) {
+    const [from, to] = stack.pop()!;
+    const a = line[from]!, b = line[to]!, dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+    let worst = tolerance, far = -1;
+    for (let i = from + 1; i < to; i++) {
+      const p = line[i]!;
+      const d = length === 0 ? Math.hypot(p.x - a.x, p.y - a.y) : Math.abs(dx * (p.y - a.y) - dy * (p.x - a.x)) / length;
+      if (d > worst) { worst = d; far = i; }
+    }
+    if (far >= 0) { keep[far] = 1; stack.push([from, far], [far, to]); }
+  }
+  return line.filter((_, i) => keep[i]);
 }

@@ -38,5 +38,6 @@ export * from './aidTypes';
 export * from './compactRoad';
 export * from './cycleRoute';
 export * from './waterGrid';
+export * from './waterMarks';
 export * from './driveSteps';
 export * from './driveGuide';

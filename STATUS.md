@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 30 December 2026 (v192)
+Last updated: 31 December 2026 (v193)
 Current milestone: **M4 (Opal fare estimates) built and unit-tested (v27; v28 adds the weekly cap, Manly and Stockton ferry rules and Metro-to-train changes); M5a (vehicle view and notes) first slice built in v39 for the web app, unverified in a browser (`docs/vehicle-features.md` section 12); M5b (trip sharing) is specified, not built, and deferred until much later by instruction (`docs/trip-sharing.md`); M3 (live delays, re-planning and service alerts) built and unit-tested, not yet run against real feeds.** M3 is feature-complete; what remains is running it for real. M0 is done. M1 (web) and M2 (iPhone) first cuts exist and are unverified in a browser and on a device. M2 is sidelined by instruction (see `docs/instructions-log.md`).
 
 **Order of work, milestone list and open questions now live in `docs/roadmap.md` and `docs/open-questions.md`; sections 5 and 6 below summarise them and must match.**
@@ -16,6 +16,7 @@ Current milestone: **M4 (Opal fare estimates) built and unit-tested (v27; v28 ad
 - Rewrote the plan after the decision to have no hosted backend (on-device or Vercel only).
 
 **Code (all passing, typecheck clean; 468 tests as of v50)**
+- v193: **boating follows the navigation marks** (`npm run build-watergrid`, then `apps/ios/scripts/prep.sh`). Red, green and cardinal marks each get a wrong side the search avoids; marked channels are open through mapped shallows; the 30 m shore margin became a cost, which opens the upper Parramatta River; the line is smoothed. Tried on the owner's water file and marks: Manly to Parramatta routes (31 km), still crossing 2 marks on the worked-out wrong side. Not checked on the water or on a phone.
 - v192: **cycling surfaces and hills.** Ground heights (`npm run fetch-elevation`, SRTM about 30 m) go into the cycling file and are used in route times; the screen shows unpaved and unrecorded distances, climb, descent, steepest uphill and a height chart, with an Avoid unpaved switch. Tested on made-up data only; Swift **not compiled**. Boat changes asked for on 30 December (follow markers, smoother line, Parramatta wharf failure) wait for the owner's water and marker files.
 - v191: **map data from one file** (`npm run extract-osm`, needs `brew install osmium-tool`): the public Overpass servers kept failing for the owner (30 December). Downloads New South Wales from Geofabrik once and cuts out cycle paths and water locally. Tried on made-up data only.
 - v190: **gentler map downloads** for cycling paths and water after most of the owner's path download failed (30 December): 0.2 degree tiles, longer waits, the server's answer is printed. Tried against a stand-in server only.
