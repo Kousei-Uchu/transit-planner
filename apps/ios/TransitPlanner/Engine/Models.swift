@@ -474,6 +474,8 @@ struct DriveRequest: Encodable {
     var heading: Double? = nil
     /// Set for a route planned only to compare (v182): guidance keeps following the one before.
     var alternative: Bool? = nil
+    /// Closed stretches to keep off (v198).
+    var closures: [[Point]]? = nil
 }
 
 /// `found` false comes with a `reason`; otherwise the other fields are there.
@@ -488,6 +490,10 @@ struct DriveResult: Decodable, Hashable {
     /// Underground stretches (v176) as [first, last] indices into `path`.
     var tunnels: [[Int]]?
     var ms: Int?
+    /// The closures left no way through, so the route ignores them (v198).
+    var closuresIgnored: Bool?
+    /// The road file marks the parks learners may not drive in (v198).
+    var parksKnown: Bool?
 }
 
 /// Toll price of a drive (v178). `harbour` is "none", "in-reply", "added" or "unknown".
@@ -573,6 +579,31 @@ struct RouteHazards: Decodable, Hashable {
     var seconds: Double
     var basis: String
     var hazards: [Hazard]
+    /// Closed stretches a new route can be planned around (v198).
+    var closures: [[DriveRequest.Point]]?
+}
+
+/// One position for live boat guidance (v198). No `lat` and `lon`: the engine projects the last one forward.
+struct BoatGuideFix: Encodable {
+    var nowMs: Double
+    var cruiseKnots: Double
+    var lat: Double? = nil
+    var lon: Double? = nil
+    var accuracyM: Double? = nil
+    var speedMps: Double? = nil
+    var courseDeg: Double? = nil
+}
+
+/// `status` is "on_route", "off_route", "arrived" or "lost".
+struct BoatGuideView: Decodable, Hashable {
+    var status: String
+    var speech: String?
+    var instruction: String?
+    var accuracyNote: String
+    var headingDeg: Double?
+    var offByM: Double?
+    var remainingM: Double?
+    var etaMinutes: Double?
 }
 
 /// Park&Ride car parks near a destination (v187).

@@ -4,6 +4,7 @@
  * are worked out while routing, so changing a preference needs no rebuild. The cost rules are the ones `roadGraph.ts` uses.
  * Held in typed arrays, saved as one binary file ("RDG1"). Cycling (v188) uses the same layout in its own file; see `cycleRoute.ts`.
  */
+import { NSW_LICENCES } from './licence';
 import { COMPLICATED_AT, driveCost, junctionComplexity, NO_DRIVE_PREFS, type RoadPiece } from './drivingPrefs';
 import {
   DEFAULT_SIGNAL_SECONDS, DEFAULT_TRAFFIC_FACTOR, drivableWays, driveDirections, driveSeconds, haversine, placeFactor, PREFERRED_STREET_FACTOR, preferredSet, roadContext, ruleAllows, turnRules,
@@ -13,7 +14,7 @@ import {
 /** The road tags kept in the file. A driver's own tag rule on any other key will not match. */
 export const KEPT_ROAD_TAGS = [
   'highway', 'junction', 'maxspeed', 'toll', 'surface', 'lanes', 'lanes:forward', 'lanes:backward', 'turn:lanes',
-  'turn:lanes:forward', 'turn:lanes:backward', 'name', 'ref', 'destination', 'destination:ref', 'bridge', 'tunnel',
+  'turn:lanes:forward', 'turn:lanes:backward', 'name', 'ref', 'destination', 'destination:ref', 'bridge', 'tunnel', 'learner_ban',
 ] as const;
 
 /** Extra tags `cycleLeg` reads, kept only in the cycling file. */
@@ -345,7 +346,12 @@ function edgeReader(g: CompactRoadGraph, options: RoadOptions, preferred: Readon
     return g.nodeFlags[g.edgeTo[e]!]! & SIGNALS ? s + lights[t]! : s;
   };
   const tollFactor = options.tollFactor ?? 1;
+  // v198: roads that must not be used at all.
+  const closed = options.closedEdges;
+  const parkBan = options.licence !== undefined && NSW_LICENCES[options.licence].bannedAreas.length > 0;
   const cost = (e: number): number => {
+    if (closed?.[e]) return Infinity;
+    if (parkBan && g.tagSets[g.wayTags[g.edgeWay[e]! >>> 1]!]!.learner_ban === 'yes') return Infinity;
     const s = seconds(e);
     if (!choosy && !placed && tollFactor === 1) return s;
     const t = g.wayTags[g.edgeWay[e]! >>> 1]!;

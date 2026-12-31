@@ -203,6 +203,19 @@ final class PlannerModel: ObservableObject {
         return try await engine.routeBoat(request)
     }
 
+    /// Live boat guidance (v198) on a route from `planBoat`.
+    func boatGuideStart(path: [DriveRequest.Point]) async throws {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        try await engine.boatGuideStart(path: path)
+    }
+
+    func boatGuideStep(_ fix: BoatGuideFix) async throws -> BoatGuideView {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        return try await engine.boatGuideStep(fix)
+    }
+
+    func boatGuideStop() async { try? await engine?.boatGuideStop() }
+
     /// Plans a ride (v188). Its road file is separate and also read on first use.
     func planCycle(_ request: CycleRequest) async throws -> CycleResult {
         guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }

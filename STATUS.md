@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 31 December 2026 (v197)
+Last updated: 31 December 2026 (v198)
 Current milestone: **M4 (Opal fare estimates) built and unit-tested (v27; v28 adds the weekly cap, Manly and Stockton ferry rules and Metro-to-train changes); M5a (vehicle view and notes) first slice built in v39 for the web app, unverified in a browser (`docs/vehicle-features.md` section 12); M5b (trip sharing) is specified, not built, and deferred until much later by instruction (`docs/trip-sharing.md`); M3 (live delays, re-planning and service alerts) built and unit-tested, not yet run against real feeds.** M3 is feature-complete; what remains is running it for real. M0 is done. M1 (web) and M2 (iPhone) first cuts exist and are unverified in a browser and on a device. M2 is sidelined by instruction (see `docs/instructions-log.md`).
 
 **Order of work, milestone list and open questions now live in `docs/roadmap.md` and `docs/open-questions.md`; sections 5 and 6 below summarise them and must match.**
@@ -16,6 +16,7 @@ Current milestone: **M4 (Opal fare estimates) built and unit-tested (v27; v28 ad
 - Rewrote the plan after the decision to have no hosted backend (on-device or Vercel only).
 
 **Code (all passing, typecheck clean; 468 tests as of v50)**
+- v198: **live boat guidance** (Start guidance on the boat screen), **routes around reported road closures** (Plan around closed roads) and **learner park avoidance** (`npm run fetch-parks`, then `npm run build-roadgraph`, then `apps/ios/scripts/prep.sh`). Tested in TypeScript; Swift not compiled, park fetch not run against real data, all distances proposed and untried. Traffic times still use one rough factor.
 - v197: **boating on the web** (`/boat.html`): same inputs, route, legs and warnings as the iPhone screen; tried in headless Chromium without map tiles. `.gitignore` now ignores only the root `data/`: the old rule also hid `apps/web/src/data/`, so the data browser source never reached GitHub. Driving and cycling are still missing on the web.
 - v196: **live guidance for rides** on the iPhone: Start ride on the cycling screen, spoken turns, a warning where the bike must be pushed, a new route after leaving it (35 m, proposed). Uses the driving guide. Tested in TypeScript; Swift not compiled, not ridden. The web app does not have this, fuel cost or FuelCheck yet.
 - v195: **pump prices from NSW FuelCheck** on the drive screen: the five cheapest within 5 km of the start, tap one to use it. Needs a free api.nsw key and secret in Settings. Request and reply format come from published examples, not yet run against the service; Swift not compiled.

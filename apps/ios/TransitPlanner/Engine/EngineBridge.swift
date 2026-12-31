@@ -154,6 +154,9 @@ final class EngineBridge: @unchecked Sendable {
     func cycleGuideStart() async throws { let _: [String: Bool] = try await call("driveGuideStart", ["mode": "cycle"]) }
     func driveGuideStep(_ fix: DriveFix) async throws -> DriveGuideView { try await call("driveGuideStep", fix) }
     func driveGuideStop() async throws { let _: [String: Bool] = try await call("driveGuideStop", [String: String]()) }
+    func boatGuideStart(path: [DriveRequest.Point]) async throws { let _: [String: Bool] = try await call("boatGuideStart", ["path": path]) }
+    func boatGuideStep(_ fix: BoatGuideFix) async throws -> BoatGuideView { try await call("boatGuideStep", fix) }
+    func boatGuideStop() async throws { let _: [String: Bool] = try await call("boatGuideStop", [String: String]()) }
     /// Hands `timetable.shapes.json` to the engine (v136), so the data browser maps can draw the real path.
     func loadShapes(_ data: Data) async throws -> ShapesLoad {
         try Self.decode(ShapesLoad.self, from: await invokeWithBytes("loadShapes", data, extra: []))

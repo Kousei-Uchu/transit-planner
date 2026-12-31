@@ -79,6 +79,8 @@ export interface RoadOptions {
   trafficFactor?: number;
   /** Places to keep out of: an edge ending inside one costs 3 times as much (avoid, proposed) or is dropped (never). */
   avoidAreas?: readonly AvoidArea[];
+  /** Driving on the compact graph (v198): 1 for each edge that must not be used, from `closedEdges`. */
+  closedEdges?: Uint8Array;
   /** Street names to favour: an edge on a way with one of these names costs 0.8 times as much (proposed). Compared ignoring case. */
   preferStreets?: readonly string[];
   /** Driving on the compact graph: what turns cost when choosing a route. Undefined: nothing. */

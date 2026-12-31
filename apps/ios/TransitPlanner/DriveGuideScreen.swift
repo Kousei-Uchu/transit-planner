@@ -11,8 +11,11 @@ struct DriveGuideScreen: View {
     let to: PlaceHit
     let avoid: [String: String]
     let licence: String?
+    /// Closed stretches to keep off when rerouting (v198).
+    let closures: [[DriveRequest.Point]]
 
-    init(drive: DriveResult, to: PlaceHit, avoid: [String: String], licence: String?) {
+    init(drive: DriveResult, to: PlaceHit, avoid: [String: String], licence: String?, closures: [[DriveRequest.Point]] = []) {
+        self.closures = closures
         _drive = State(initialValue: drive)
         self.to = to
         self.avoid = avoid
@@ -166,7 +169,8 @@ struct DriveGuideScreen: View {
         do {
             let next = try await model.planDrive(DriveRequest(
                 from: .init(lat: fix.lat, lon: fix.lon), to: .init(lat: to.lat, lon: to.lon),
-                licence: licence, avoid: avoid.isEmpty ? nil : avoid, heading: fix.courseDeg))
+                licence: licence, avoid: avoid.isEmpty ? nil : avoid, heading: fix.courseDeg,
+                closures: closures.isEmpty ? nil : closures))
             guard next.found else { return }
             try await model.driveGuideStart()
             drive = next

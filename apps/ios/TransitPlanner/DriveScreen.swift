@@ -21,6 +21,8 @@ struct DriveScreen: View {
     @State private var rules: LicenceInfo?
     @State private var hazards: RouteHazards?
     @State private var hazardNote: String?
+    /// Closed stretches the shown route was planned around (v198).
+    @State private var avoided: [[DriveRequest.Point]] = []
     @State private var parking: [ParkingReply.Option]?
     @State private var parkingNote: String?
     @State private var findingParking = false
@@ -65,7 +67,7 @@ struct DriveScreen: View {
         .onChange(of: licence) { clear() }
         .navigationDestination(isPresented: $guiding) {
             if let result, let to {
-                DriveGuideScreen(drive: result, to: to, avoid: avoidChoices, licence: statedLicence).environmentObject(model)
+                DriveGuideScreen(drive: result, to: to, avoid: avoidChoices, licence: statedLicence, closures: avoided).environmentObject(model)
             }
         }
         .alert("L and P plates", isPresented: $confirmPlates) {
@@ -121,7 +123,17 @@ struct DriveScreen: View {
                     }
                 }
                 if !hazards.hazards.isEmpty {
-                    Text("Some may be on the other side of the road. The route does not go around them.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Some may be on the other side of the road.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if let found = hazards.closures, !found.isEmpty, drive.closuresIgnored != true {
+                    // Keeps the closures already avoided, so the new route cannot go back through them.
+                    Button("Plan around closed roads") { Task { await plan(around: avoided + found) } }
+                        .disabled(planning)
+                }
+                if drive.closuresIgnored == true {
+                    Text("No way around the closed roads was found. This route goes through them.").font(.footnote).foregroundStyle(.orange)
+                } else if !avoided.isEmpty {
+                    Text("This route keeps off roads reported closed.").font(.footnote).foregroundStyle(.secondary)
                 }
             } else {
                 Text(hazardNote ?? "Checking live traffic...").foregroundStyle(.secondary)
@@ -132,7 +144,7 @@ struct DriveScreen: View {
         if let rules, !rules.reminders.isEmpty || !rules.bannedAreas.isEmpty {
             Section("Your licence") {
                 if !rules.bannedAreas.isEmpty {
-                    Text("You may not drive in \(rules.bannedAreas.formatted(.list(type: .and))). Routes do not avoid these yet.")
+                    Text("You may not drive in \(rules.bannedAreas.formatted(.list(type: .and))). \(drive.parksKnown == true ? "Routes skip roads mapped inside them. Still follow the signs." : "The road file does not mark them yet, so routes do not avoid them.")")
                         .foregroundStyle(.orange)
                 }
                 ForEach(rules.reminders, id: \.self) { Text($0) }
@@ -329,6 +341,7 @@ struct DriveScreen: View {
         rules = nil
         hazards = nil
         hazardNote = nil
+        avoided = []
         parking = nil
         parkingNote = nil
         result = nil
@@ -340,7 +353,7 @@ struct DriveScreen: View {
         stationNote = nil
     }
 
-    private func plan() async {
+    private func plan(around closures: [[DriveRequest.Point]] = []) async {
         guard let from, let to else { return }
         planning = true
         defer { planning = false }
@@ -349,10 +362,11 @@ struct DriveScreen: View {
         do {
             let drive = try await model.planDrive(DriveRequest(
                 from: .init(lat: from.lat, lon: from.lon), to: .init(lat: to.lat, lon: to.lon),
-                licence: statedLicence, avoid: avoid.isEmpty ? nil : avoid))
+                licence: statedLicence, avoid: avoid.isEmpty ? nil : avoid, closures: closures.isEmpty ? nil : closures))
             // Before the route is shown, so guidance cannot start ahead of the L and P notice.
             if drive.found, let stated = statedLicence { rules = try await model.licenceInfo(stated, seconds: drive.seconds ?? 0) }
             camera = .automatic // frame the new route
+            avoided = closures
             result = drive
             if !drive.found { problem = reason(drive.reason) } else { Task { await loadHazards(drive) } }
         } catch {
@@ -385,7 +399,7 @@ struct DriveScreen: View {
         do {
             let other = try await model.planDrive(DriveRequest(
                 from: .init(lat: from.lat, lon: from.lon), to: .init(lat: to.lat, lon: to.lon),
-                licence: statedLicence, avoid: avoid, alternative: true))
+                licence: statedLicence, avoid: avoid, alternative: true, closures: avoided.isEmpty ? nil : avoided))
             guard result == drive else { return }
             guard other.found else {
                 trade = "No route found that avoids tolls."

@@ -14,6 +14,8 @@ import { NO_DRIVE_PREFS, type DrivePrefs } from '@transit/app-core/src/drivingPr
 import { licenceDisclaimer, licenceReminders, NSW_LICENCES, NSW_RULES_CHECKED_ON, type LicenceId } from '@transit/app-core/src/licence';
 import { INITIAL_DRIVE_STATE, startDriveGuide, stepDriveGuide, tunnelRuns, type DriveGuide, type DriveGuideState, type DriveGuideView } from '@transit/app-core/src/driveGuide';
 import { driveEta, hazardsOnRoute, parseHazards } from '@transit/app-core/src/trafficHazards';
+import { closedEdges, type Closure } from '@transit/app-core/src/roadBlocks';
+import { startBoatGuide, stepBoatGuide, type BoatGuide, type BoatGuideView } from '@transit/app-core/src/boatGuide';
 import { parkingOptions, parseCarPark, type CarPark } from '@transit/app-core/src/parking';
 import { nearestCycleNode, routeCycle } from '@transit/app-core/src/cycleRoute';
 import { DEFAULT_CYCLE_PROFILE } from '@transit/app-core/src/cycling';
@@ -80,7 +82,7 @@ export const DRIVE_SNAP_METRES = 500;
 
 /** One drive, or why there is none. `path` follows the roads from the first road point to the last. */
 export type BridgeDrive =
-  | { found: true; path: { lat: number; lon: number }[]; metres: number; seconds: number; tolledMetres: number; steps: DriveStep[]; tunnels: [number, number][]; ms: number }
+  | { found: true; path: { lat: number; lon: number }[]; metres: number; seconds: number; tolledMetres: number; steps: DriveStep[]; tunnels: [number, number][]; ms: number; /** The closures left no way through, so this route ignores them (v198). */ closuresIgnored?: boolean; /** The road file marks the parks learners may not drive in (v198). */ parksKnown: boolean }
   | { found: false; reason: 'no-road-near-start' | 'no-road-near-end' | 'no-route' };
 
 /** One ride, or why there is none. `walking` marks stretches of `path` where the bike is pushed. */
@@ -174,6 +176,10 @@ export interface Bridge {
    */
   loadShapes(bytes: Uint8Array): string;
   /** `watergrid.bin` (v189). `routeBoat` {from, to, cruiseKnots, draughtM, fuelLitresPerHour?} then replies with a `BoatPlan` plus `made`. */
+  /**
+   * v198: `boatGuideStart` {path} guides a route from `routeBoat`; `boatGuideStep` {nowMs, cruiseKnots, lat?, lon?, accuracyM?,
+   * speedMps?, courseDeg?} gives a `BoatGuideView` (no lat and lon: the last position is projected forward); `boatGuideStop` {} ends it.
+   */
   loadWaterGrid(bytes: Uint8Array): string;
 }
 
@@ -398,6 +404,7 @@ export function createBridge(): Bridge {
   let roadGraph: CompactRoadGraph | undefined;
   let cycleGraph: CompactRoadGraph | undefined;
   let waterFile: WaterFile | undefined;
+  let boatGuide: BoatGuide | undefined;
   /** The last drive planned, and the one being guided (v175). */
   let lastDrive: { graph: CompactRoadGraph; route: CompactRoute; steps: DriveStep[] } | undefined;
   let lastRide: { graph: CompactRoadGraph; route: CompactRoute; steps: DriveStep[]; walking: [number, number][] } | undefined;
@@ -678,16 +685,29 @@ export function createBridge(): Bridge {
       };
       const from = a.from as { lat: number; lon: number }, to = a.to as { lat: number; lon: number };
       const t = now();
-      const start = nearestCompactNode(roadGraph!, from.lat, from.lon, DRIVE_SNAP_METRES, options);
-      if (start === undefined) return { found: false, reason: 'no-road-near-start' };
-      const end = nearestCompactNode(roadGraph!, to.lat, to.lon, DRIVE_SNAP_METRES, options);
-      if (end === undefined) return { found: false, reason: 'no-road-near-end' };
-      const r = routeCompact(roadGraph!, start, end, options);
-      if (!r) return { found: false, reason: 'no-route' };
+      need(a.closures === undefined || (Array.isArray(a.closures) && a.closures.every((c) => Array.isArray(c) && c.every(isPoint))), 'routeDrive: closures must be lists of points');
+      const closures = ((a.closures ?? []) as { lat: number; lon: number }[][])
+        .filter((c) => c.length > 0)
+        .map((c): Closure => c.map((p): [number, number] => [p.lat, p.lon]));
+      const plan = (o: RoadOptions) => {
+        const start = nearestCompactNode(roadGraph!, from.lat, from.lon, DRIVE_SNAP_METRES, o);
+        if (start === undefined) return 'no-road-near-start' as const;
+        const end = nearestCompactNode(roadGraph!, to.lat, to.lon, DRIVE_SNAP_METRES, o);
+        if (end === undefined) return 'no-road-near-end' as const;
+        return routeCompact(roadGraph!, start, end, o) ?? ('no-route' as const);
+      };
+      let r = plan(closures.length ? { ...options, closedEdges: closedEdges(roadGraph!, closures) } : options);
+      // If the closures leave no way through, give the ordinary route and say so, not nothing.
+      let closuresIgnored = false;
+      if (typeof r === 'string' && closures.length) {
+        r = plan(options);
+        closuresIgnored = true;
+      }
+      if (typeof r === 'string') return { found: false, reason: r };
       const steps = driveSteps(roadGraph!, r);
       // A route planned only for comparison must not replace the one guidance follows.
       if (a.alternative !== true) lastDrive = { graph: roadGraph!, route: r, steps };
-      return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, tolledMetres: r.tolledMetres, steps, tunnels: tunnelRuns(roadGraph!, r), ms: Math.round(now() - t) };
+      return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, tolledMetres: r.tolledMetres, steps, tunnels: tunnelRuns(roadGraph!, r), ms: Math.round(now() - t), ...(closuresIgnored ? { closuresIgnored } : {}), parksKnown: roadGraph!.tagSets.some((tags) => tags.learner_ban === 'yes') };
     },
     tollRequest: (a) => {
       need(Array.isArray(a.points) && a.points.every(isPoint) && typeof a.departureTime === 'string', 'tollRequest: needs points and departureTime');
@@ -749,6 +769,9 @@ export function createBridge(): Bridge {
           id: h.id, title: h.title || h.category || 'Hazard', lat: h.at[0], lon: h.at[1], closed: h.closed, hoursVary: h.hoursVary,
           ...(h.delayMin !== undefined ? { delayMin: h.delayMin } : {}),
         })),
+        // v198: what a new route can be planned around. Works with set hours may not be on now, so they are left open.
+        closures: on.filter((h) => h.closed && !h.hoursVary).flatMap((h) =>
+          (h.lines.length ? h.lines : [[h.at]]).map((line) => line.map(([lat, lon]) => ({ lat, lon })))),
       };
     },
     parkingRead: (a) => {
@@ -788,6 +811,27 @@ export function createBridge(): Bridge {
     },
     driveGuideStop: () => {
       driveGuide = undefined;
+      return {};
+    },
+    boatGuideStart: (a) => {
+      need(Array.isArray(a.path) && a.path.length >= 2 && a.path.every(isPoint), 'boatGuideStart: path needs at least two points');
+      boatGuide = startBoatGuide(a.path as { lat: number; lon: number }[]);
+      return { started: true };
+    },
+    boatGuideStep: (a): BoatGuideView => {
+      need(boatGuide !== undefined, 'boatGuideStep: call boatGuideStart first');
+      need(Number.isFinite(a.nowMs) && Number.isFinite(a.cruiseKnots) && (a.cruiseKnots as number) > 0, 'boatGuideStep: needs nowMs and cruiseKnots');
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
+      const speed = num(a.speedMps), course = num(a.courseDeg);
+      const fix = Number.isFinite(a.lat) && Number.isFinite(a.lon)
+        ? { lat: a.lat as number, lon: a.lon as number, accuracyM: num(a.accuracyM) ?? 100, ...(speed !== undefined ? { speedMps: speed } : {}), ...(course !== undefined ? { courseDeg: course } : {}) }
+        : undefined;
+      const next = stepBoatGuide(boatGuide!, fix, a.nowMs as number, a.cruiseKnots as number);
+      boatGuide = next.guide;
+      return next.view;
+    },
+    boatGuideStop: () => {
+      boatGuide = undefined;
       return {};
     },
     walkPath: (a) => {

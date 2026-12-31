@@ -41,6 +41,7 @@
     "fetch-osm": "bash scripts/fetch-osm.sh",
     "fetch-timetable": "bash scripts/fetch-timetable.sh",
     "fetch-roads": "bash scripts/fetch-roads.sh",
+    "fetch-parks": "bash scripts/fetch-parks.sh",
     "check-maritime": "tsx tools/bench/src/check-maritime.ts",
     "build-roadgraph": "NODE_OPTIONS=--max-old-space-size=8192 tsx tools/bench/src/build-roadgraph.ts",
     "fetch-cycle-paths": "bash scripts/fetch-cycle-paths.sh",

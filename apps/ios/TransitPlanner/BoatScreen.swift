@@ -13,6 +13,8 @@ struct BoatScreen: View {
     @State private var result: BoatResult?
     @State private var problem: String?
     @State private var planning = false
+    @State private var asked: BoatRequest?
+    @State private var guiding = false
     @State private var camera: MapCameraPosition = .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: -33.84, longitude: 151.23),
         span: MKCoordinateSpan(latitudeDelta: 0.12, longitudeDelta: 0.12)))
@@ -38,6 +40,11 @@ struct BoatScreen: View {
             if let route = result, route.found { results(route) }
         }
         .navigationTitle("Boat")
+        .navigationDestination(isPresented: $guiding) {
+            if let result, let asked {
+                BoatGuideScreen(route: result, asked: asked).environmentObject(model)
+            }
+        }
         .onChange(of: from) { clear() }
         .onChange(of: to) { clear() }
         .onChange(of: knots) { clear() }
@@ -77,6 +84,7 @@ struct BoatScreen: View {
             if (route.movedStartM ?? 0) > 0 { Text("Starts \(Int(route.movedStartM ?? 0)) m from your point, in clear water.") }
             if (route.movedEndM ?? 0) > 0 { Text("Ends \(Int(route.movedEndM ?? 0)) m from your point, in clear water.") }
             ForEach(route.warnings ?? [], id: \.self) { Text($0).font(.footnote).foregroundStyle(.orange) }
+            Button("Start guidance") { guiding = true }.buttonStyle(.borderedProminent)
         }
         Section("Legs") {
             ForEach(Array((route.legs ?? []).enumerated()), id: \.offset) { _, leg in
@@ -106,6 +114,7 @@ struct BoatScreen: View {
         do {
             let route = try await model.planBoat(asked)
             guard self.from == from, self.to == to else { return }
+            self.asked = asked
             result = route
             if !route.found { problem = reason(route.reason) }
         } catch {

@@ -33,6 +33,8 @@ export * from './tripCost';
 export * from './marine';
 export * from './sailing';
 export * from './marineSession';
+export * from './boatGuide';
+export * from './roadBlocks';
 export * from './overpass';
 export * from './aidTypes';
 export * from './compactRoad';
