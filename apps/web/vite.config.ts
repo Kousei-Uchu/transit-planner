@@ -13,6 +13,9 @@ const shapesFile = timetableFile.replace(/\.json$/, '') + '.shapes.json';
 const walkGraphFile = process.env.WALKGRAPH_BIN ?? resolve(here, '../../data/walkgraph.bin');
 const binaryFile = process.env.TIMETABLE_BIN ?? resolve(here, '../../data/timetable.bin');
 
+/** The boating water file (npm run build-watergrid), for boat.html. */
+const waterGridFile = resolve(here, '../../data/watergrid.bin');
+
 function serve(server: import('vite').ViteDevServer, url: string, file: string, type: string, missing: string): void {
   server.middlewares.use(url, (_req, res) => {
     if (!existsSync(file)) {
@@ -34,9 +37,15 @@ function timetablePlugin(): Plugin {
       serve(server, '/timetable.json', timetableFile, 'application/json', 'timetable.json not found. Run: npm run compile-gtfs -- --out data/timetable.json data/gtfs/complete');
       serve(server, '/timetable.shapes.json', shapesFile, 'application/json', 'No route shapes (optional). Recompile with npm run compile-gtfs to create them.');
       serve(server, '/walkgraph.bin', walkGraphFile, 'application/octet-stream', 'walkgraph.bin not found (optional). Run: npm run build-walkgraph');
+      serve(server, '/watergrid.bin', waterGridFile, 'application/octet-stream', 'watergrid.bin not found (optional). Run: npm run build-watergrid');
       serve(server, '/timetable.bin', binaryFile, 'application/octet-stream', 'timetable.bin not found (optional). Run: npm run pack-timetable');
     },
     writeBundle(options) {
+      if (existsSync(waterGridFile)) {
+        const dir = options.dir ?? resolve(here, 'dist');
+        mkdirSync(dir, { recursive: true });
+        copyFileSync(waterGridFile, resolve(dir, 'watergrid.bin'));
+      }
       if (existsSync(walkGraphFile)) {
         const dir = options.dir ?? resolve(here, 'dist');
         mkdirSync(dir, { recursive: true });
@@ -106,7 +115,7 @@ function liveProxyPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), timetablePlugin(), liveProxyPlugin()],
   worker: { format: 'es' },
-  // Two pages: the planner (index.html) and the data browser (data.html).
-  build: { rollupOptions: { input: { main: resolve(here, 'index.html'), data: resolve(here, 'data.html') } } },
+  // Three pages: the planner (index.html), the data browser (data.html) and boating (boat.html).
+  build: { rollupOptions: { input: { main: resolve(here, 'index.html'), data: resolve(here, 'data.html'), boat: resolve(here, 'boat.html') } } },
   server: { host: '127.0.0.1', port: 5173 },
 });

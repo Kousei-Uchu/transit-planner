@@ -20,6 +20,11 @@ export const DRIVE_ARRIVE_M = 30;
 export const DRIVE_POOR_ACCURACY_M = 50;
 /** Lights this close to a manoeuvre belong to its junction: the map often marks them at the stop line. */
 const JUNCTION_LIGHTS_M = 30;
+/** Riding (v196): paths run closer together than roads, so off route and arrival are tighter. Proposed, not tried on a bike. */
+export const CYCLE_OFF_ROUTE_M = 35;
+export const CYCLE_ARRIVE_M = 20;
+/** Stands in for a speed limit when timing what is said to a rider. */
+const CYCLE_KMH = 20;
 
 /** Inside a tunnel a position is often wrong, so only one at least this good can count as having left the route. */
 const TUNNEL_ACCURACY_M = 20;
@@ -55,6 +60,10 @@ export interface DriveGuide {
   /** For each manoeuvre, its index in the steps the route was planned with. */
   stepIndex: number[];
   seconds: number;
+  offRouteM: number;
+  arriveM: number;
+  /** Stretches to push the bike, as [from, to] metres along the route. */
+  pushing: [number, number][];
 }
 
 export interface DriveGuideState {
@@ -71,10 +80,12 @@ export interface DriveGuideState {
   stayedFor: number;
   /** The lane point whose advice was last spoken. */
   lanesFor: number;
+  /** The stretch to push that has been announced. */
+  pushFor: number;
   tSec: number | null;
 }
 
-export const INITIAL_DRIVE_STATE: DriveGuideState = { alongM: 0, joined: false, offCount: 0, peakM: 0, wrongWay: false, arrived: false, said: {}, stayedFor: -1, lanesFor: -1, tSec: null };
+export const INITIAL_DRIVE_STATE: DriveGuideState = { alongM: 0, joined: false, offCount: 0, peakM: 0, wrongWay: false, arrived: false, said: {}, stayedFor: -1, lanesFor: -1, pushFor: -1, tSec: null };
 
 export interface DriveFix {
   lat: number;
@@ -98,6 +109,8 @@ export interface DriveGuideView {
   speech?: string;
   /** The car was last placed in a tunnel, where positions are unreliable. */
   inTunnel: boolean;
+  /** The rider is on a stretch to push the bike. */
+  pushing?: boolean;
   /** True when off the route: plan again from here. */
   reroute: boolean;
 }
@@ -109,7 +122,9 @@ const KIND: Partial<Record<DriveStep['kind'], DriveManoeuvre['kind']>> = {
   turn: 'turn', keep: 'turn', exit: 'exit', roundabout: 'roundabout', uturn: 'u_turn', arrive: 'arrive',
 };
 
-export function startDriveGuide(g: CompactRoadGraph, route: CompactRoute, steps: readonly DriveStep[]): DriveGuide {
+/** `walking` (first and last point of each stretch to push) marks the guide as a ride. */
+export function startDriveGuide(g: CompactRoadGraph, route: CompactRoute, steps: readonly DriveStep[], walking?: readonly (readonly [number, number])[]): DriveGuide {
+  const cycling = walking !== undefined;
   const points = route.points;
   const at = [0];
   for (let i = 1; i < points.length; i++) at.push(at[i - 1]! + haversineMeters(points[i - 1]!, points[i]!));
@@ -144,7 +159,7 @@ export function startDriveGuide(g: CompactRoadGraph, route: CompactRoute, steps:
     manoeuvres.push({
       kind,
       alongM,
-      limitKmh: parseMaxspeed(tags(before).maxspeed) ?? DEFAULT_KMH[highway] ?? 50,
+      limitKmh: cycling ? CYCLE_KMH : parseMaxspeed(tags(before).maxspeed) ?? DEFAULT_KMH[highway] ?? 50,
       motorway: highway === 'motorway',
       signals: lights.some((x) => Math.abs(x - alongM) <= JUNCTION_LIGHTS_M),
       earlierSignalsM: lights.filter((x) => x < alongM - JUNCTION_LIGHTS_M),
@@ -159,11 +174,12 @@ export function startDriveGuide(g: CompactRoadGraph, route: CompactRoute, steps:
     turnsAt.add(p);
     const go = kind === 'u_turn' ? 'u_turn' : direction;
     if (!go) return; // a roundabout's exit does not say which way it leaves
+    if (cycling) return; // lane advice is for cars
     const lanes = p > 0 ? lanesAt(p - 1) : undefined;
     lanePoints.push({ alongM, go, ...(lanes ? { lanes } : {}), ...(kind === 'exit' && highway === 'motorway' ? { motorwayExit: true } : {}) });
   });
   // Turn lanes that end where the route carries straight on: the driver has to keep out of them.
-  for (let p = 1; p < route.edges.length; p++) {
+  for (let p = 1; !cycling && p < route.edges.length; p++) {
     if (turnsAt.has(p)) continue;
     const lanes = lanesAt(p - 1);
     if (!lanes || lanes.every((l) => l.includes('through') || l.includes('unmarked'))) continue;
@@ -171,7 +187,12 @@ export function startDriveGuide(g: CompactRoadGraph, route: CompactRoute, steps:
   }
   lanePoints.sort((a, b) => a.alongM - b.alongM);
   const tunnels = tunnelRuns(g, route).map(([a, b]): [number, number] => [at[a]!, at[b]!]);
-  return { lanes: lanePoints, points, at, manoeuvres, stepIndex, seconds: route.seconds, tunnels };
+  return {
+    lanes: lanePoints, points, at, manoeuvres, stepIndex, seconds: route.seconds, tunnels,
+    offRouteM: cycling ? CYCLE_OFF_ROUTE_M : DRIVE_OFF_ROUTE_M,
+    arriveM: cycling ? CYCLE_ARRIVE_M : DRIVE_ARRIVE_M,
+    pushing: (walking ?? []).map(([a, b]): [number, number] => [at[a]!, at[b]!]),
+  };
 }
 
 /**
@@ -207,7 +228,7 @@ export function stepDriveGuide(guide: DriveGuide, state: DriveGuideState, fix: D
   if ((fix.accuracyM ?? 0) > DRIVE_POOR_ACCURACY_M) return { state, view: view('poor_signal', state.alongM) };
 
   const found = place(guide, fix, state.alongM);
-  if (found.awayM > DRIVE_OFF_ROUTE_M) {
+  if (found.awayM > guide.offRouteM) {
     const underground = guide.tunnels.some(([a, b]) => state.alongM > a && state.alongM < b);
     if (underground && (fix.accuracyM ?? 0) > TUNNEL_ACCURACY_M) return { state, view: view('poor_signal', state.alongM) };
     if (!state.joined) return { state, view: view('joining', state.alongM) };
@@ -224,7 +245,7 @@ export function stepDriveGuide(guide: DriveGuide, state: DriveGuideState, fix: D
   const wrongWay = peakM - alongM > DRIVE_WRONG_WAY_M;
   const base = { ...state, alongM, joined: true, offCount: 0, peakM, wrongWay, tSec: fix.tSec };
   if (wrongWay) return { state: base, view: view('off_route', alongM, state.wrongWay ? {} : { speech: 'You are going the wrong way.' }) };
-  if (total - alongM <= DRIVE_ARRIVE_M) {
+  if (total - alongM <= guide.arriveM) {
     return { state: { ...base, arrived: true }, view: view('arrived', total, { speech: 'You have arrived.' }) };
   }
 
@@ -234,11 +255,15 @@ export function stepDriveGuide(guide: DriveGuide, state: DriveGuideState, fix: D
   const l = guide.lanes.findIndex((x) => x.alongM >= alongM);
   const close = l >= 0 && guide.lanes[l]!.alongM - alongM <= Math.max(FORESIGHT_MIN_M, speedMps * FORESIGHT_SEC);
   const hud = close ? laneHud(guide.lanes, l, speedMps) : undefined;
+  const push = guide.pushing.findIndex(([a, b]) => alongM >= a && alongM < b);
   const ahead: Partial<DriveGuideView> = {
+    ...(push >= 0 ? { pushing: true } : {}),
     ...(upcoming ? { nextStep: guide.stepIndex[n]!, nextStepM: upcoming.alongM - alongM } : {}),
     ...(hud ? { lanes: hud.lanes } : {}),
     ...(hud?.text ? { laneText: hud.text } : {}),
   };
+  // Getting off the bike matters more than the next turn, which is said on a later fix.
+  if (push >= 0 && state.pushFor !== push) return { state: { ...base, pushFor: push }, view: view('on_route', alongM, { ...ahead, speech: 'Get off and push your bike here.' }) };
   const said = nextDriveAnnouncement(guide.manoeuvres, { alongM, speedMps }, state.said);
   // Arriving is only said on arrival: the 'now' stage would otherwise announce it some way short.
   if (said && upcoming?.kind === 'arrive' && said.stage === 'now') return { state: { ...base, said: said.said }, view: view('on_route', alongM, ahead) };

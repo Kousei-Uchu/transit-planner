@@ -6,6 +6,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var key = ""
     @State private var saved = false
+    @State private var fuelKey = ""
+    @State private var fuelSecret = ""
+    @State private var hasFuelKey = FuelKeyStore.load() != nil
     @State private var confirmForget = false
     @AppStorage("placeSearch") private var placeSearch = true
     @AppStorage("contactsSearch") private var contactsSearch = false
@@ -53,6 +56,34 @@ struct SettingsView: View {
         }
     }
 
+    /// The api.nsw key and secret for pump prices (v195).
+    @ViewBuilder private var fuelSectionKeys: some View {
+        Section {
+            SecureField("API key", text: $fuelKey)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("API secret", text: $fuelSecret)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Save FuelCheck key") {
+                guard FuelKeyStore.save(key: fuelKey, secret: fuelSecret) else { return }
+                fuelKey = ""
+                fuelSecret = ""
+                hasFuelKey = true
+            }
+            .disabled(fuelKey.isEmpty || fuelSecret.isEmpty)
+            if hasFuelKey {
+                Label("A FuelCheck key is saved on this iPhone.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Button("Remove FuelCheck key", role: .destructive) { FuelKeyStore.remove(); hasFuelKey = false }
+            }
+            Link("api.nsw.gov.au", destination: URL(string: "https://api.nsw.gov.au")!)
+        } header: {
+            Label("Fuel prices", systemImage: "fuelpump")
+        } footer: {
+            Text("Make a free account at api.nsw, add an app with the Fuel API, and paste its key and secret.")
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -75,6 +106,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("With a key, journeys show delays, cancellations and missed connections. The key is stored in this iPhone's Keychain and is sent only to Transport for NSW. Without one the app shows timetable times.")
                 }
+                fuelSectionKeys
                 placesSection
                 paceSection
                 Section {

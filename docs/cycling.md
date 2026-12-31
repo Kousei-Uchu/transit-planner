@@ -16,3 +16,7 @@ Written 14 December 2026 (v145). Cost rules built in `packages/app-core/src/cycl
 
 ## Not done
 Road graph, turn-by-turn wording, lights and crossing delays, traffic volume, bike parking, taking a bike on public transport.
+
+## Live guidance (v196)
+
+The cycling screen's Start ride follows the planned route with the driving guide (`driveGuide.ts`) in a riding mode: no lane advice, turn timing assumes 20 km/h, off route at 35 m and arrived at 20 m (all proposed), and a spoken warning on reaching a stretch to push.

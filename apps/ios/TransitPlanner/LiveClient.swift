@@ -107,3 +107,86 @@ enum KeyStore {
 
     static func remove() { SecItemDelete(query as CFDictionary) }
 }
+
+/// NSW FuelCheck (v195): the driver's own api.nsw key and secret buy a short-lived token, which fetches nearby prices.
+enum FuelError: LocalizedError {
+    case noKey, rejected, unreadable
+    case http(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .noKey: return "Add your FuelCheck key and secret in Settings to get prices."
+        case .rejected: return "api.nsw did not accept the FuelCheck key. Check it in Settings."
+        case .unreadable: return "FuelCheck answered with something the app does not understand."
+        case .http(let code): return "FuelCheck answered HTTP \(code)."
+        }
+    }
+}
+
+struct FuelKeys: Codable { var key: String; var secret: String }
+
+/// Kept in the Keychain, like the Transport for NSW key.
+enum FuelKeyStore {
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "local.transitplanner.fuelcheck", kSecAttrAccount as String: "api-key"]
+    }
+
+    static func load() -> FuelKeys? {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        return try? JSONDecoder().decode(FuelKeys.self, from: data)
+    }
+
+    @discardableResult
+    static func save(key: String, secret: String) -> Bool {
+        let keys = FuelKeys(key: key.trimmingCharacters(in: .whitespacesAndNewlines), secret: secret.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !keys.key.isEmpty, !keys.secret.isEmpty, let data = try? JSONEncoder().encode(keys) else { return false }
+        SecItemDelete(query as CFDictionary)
+        var q = query
+        q[kSecValueData as String] = data
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func remove() { SecItemDelete(query as CFDictionary) }
+}
+
+struct FuelClient {
+    static let base = "https://api.onegov.nsw.gov.au"
+
+    var session: URLSession = .shared
+
+    func nearby(body: String, keys: FuelKeys) async throws -> String {
+        var ask = URLRequest(url: URL(string: Self.base + "/oauth/client_credential/accesstoken?grant_type=client_credentials")!)
+        ask.setValue("Basic " + Data("\(keys.key):\(keys.secret)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
+        struct Token: Decodable { var access_token: String }
+        guard let token = try? JSONDecoder().decode(Token.self, from: try await send(ask)) else { throw FuelError.unreadable }
+
+        var request = URLRequest(url: URL(string: Self.base + "/FuelPriceCheck/v1/fuel/prices/nearby")!)
+        request.httpMethod = "POST"
+        request.httpBody = Data(body.utf8)
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.timeZone = TimeZone(identifier: "UTC")
+        stamp.dateFormat = "dd/MM/yyyy hh:mm:ss a"
+        request.setValue("Bearer " + token.access_token, forHTTPHeaderField: "Authorization")
+        request.setValue(keys.key, forHTTPHeaderField: "apikey")
+        request.setValue(UUID().uuidString, forHTTPHeaderField: "transactionid")
+        request.setValue(stamp.string(from: Date()), forHTTPHeaderField: "requesttimestamp")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        return String(decoding: try await send(request), as: UTF8.self)
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
+        var request = request
+        request.timeoutInterval = 20
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 || status == 403 { throw FuelError.rejected }
+        guard (200..<300).contains(status) else { throw FuelError.http(status) }
+        return data
+    }
+}

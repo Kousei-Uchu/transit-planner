@@ -428,7 +428,7 @@ export function App() {
     <div className="app">
       <aside>
         <h1>Sydney Transit Planner</h1>
-        <p className="status"><a href="/data.html">Browse the timetable data</a></p>
+        <p className="status"><a href="/data.html">Browse the timetable data</a> · <a href="/boat.html">Plan a boat route</a></p>
         <div className="modeswitch" role="group" aria-label="Trip type">
           <button type="button" className={tripMode === 'single' ? 'on' : ''} aria-pressed={tripMode === 'single'} onClick={() => { setTripMode('single'); setMultiHop(null); }}>One destination</button>
           <button type="button" className={tripMode === 'multi' ? 'on' : ''} aria-pressed={tripMode === 'multi'} onClick={() => setTripMode('multi')}>Several stops</button>

@@ -18,6 +18,7 @@ import { parkingOptions, parseCarPark, type CarPark } from '@transit/app-core/sr
 import { nearestCycleNode, routeCycle } from '@transit/app-core/src/cycleRoute';
 import { DEFAULT_CYCLE_PROFILE } from '@transit/app-core/src/cycling';
 import { decodeWaterFile, planBoat, type BoatPlan, type WaterFile } from '@transit/app-core/src/waterGrid';
+import { FUEL_TYPES, fuelRequestBody, readFuelReply, type FuelType } from '@transit/app-core/src/fuelCheck';
 import { NO_TOLL_REPLY, readDriveToll, tollCompareText, tollMatchBody, type DriveToll } from '@transit/app-core/src/driveToll';
 import { DEFAULT_TOLL_FACTOR, DEFAULT_TURN_COSTS, type RoadOptions } from '@transit/app-core/src/roadGraph';
 import { buildGroups, searchGroups, type PlaceGroup, type PlaceHit } from '@transit/app-core/src/places';
@@ -159,7 +160,7 @@ export interface Bridge {
   /**
    * Reads `roadgraph.bin` (`npm run build-roadgraph`; v168) for driving, replacing any loaded before. The bytes are used in place, so
    * they must not change afterwards. Replies with the file size. Then, with the timetable loaded as for every `call`:
-   * `driveGuideStart` {} guides the last drive planned; `driveGuideStep` {lat, lon, accuracyM?, speedMps?, tSec | nowMs} gives a
+   * `driveGuideStart` {mode?: 'drive' | 'cycle'} guides the last drive or ride planned; `driveGuideStep` {lat, lon, accuracyM?, speedMps?, tSec | nowMs} gives a
    * `DriveGuideView` for one fix; `driveGuideStop` {} ends it. To reroute, call `routeDrive` from the position, then start again.
    * `routeDrive` {from, to, licence?, avoid? {toll?, motorway?, unsealed?: 'avoid' | 'never'}, trafficFactor?, heading?, alternative?} replies with a `BridgeDrive`.
    * Times include the rough traffic factor. There are no turn-by-turn steps yet.
@@ -399,6 +400,7 @@ export function createBridge(): Bridge {
   let waterFile: WaterFile | undefined;
   /** The last drive planned, and the one being guided (v175). */
   let lastDrive: { graph: CompactRoadGraph; route: CompactRoute; steps: DriveStep[] } | undefined;
+  let lastRide: { graph: CompactRoadGraph; route: CompactRoute; steps: DriveStep[]; walking: [number, number][] } | undefined;
   let driveGuide: { guide: DriveGuide; state: DriveGuideState } | undefined;
   let walkGuide: { guide: WalkGuide; state: GuideState; preset: CrossingPreset; speedMps?: number; prefs?: CrossingPrefs } | undefined;
   /** The personal walking log (M7, v97) and the walks being timed on the journey being followed. Swift saves the log. */
@@ -649,7 +651,9 @@ export function createBridge(): Bridge {
       if (end === undefined) return { found: false, reason: 'no-road-near-end' };
       const r = routeCycle(cycleGraph!, start, end, profile);
       if (!r) return { found: false, reason: 'no-route' };
-      return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, walkingMetres: r.walkingMetres, walking: r.walking, unpaved: r.unpaved, unpavedMetres: r.unpavedMetres, unknownSurfaceMetres: r.unknownSurfaceMetres, ...(r.profile ? { climbM: r.climbM!, descentM: r.descentM!, steepestPercent: r.steepestPercent!, profile: r.profile } : {}), steps: driveSteps(cycleGraph!, r), ms: Math.round(now() - t) };
+      const steps = driveSteps(cycleGraph!, r);
+      lastRide = { graph: cycleGraph!, route: r, steps, walking: r.walking };
+      return { found: true, path: r.points, metres: r.metres, seconds: r.seconds, walkingMetres: r.walkingMetres, walking: r.walking, unpaved: r.unpaved, unpavedMetres: r.unpavedMetres, unknownSurfaceMetres: r.unknownSurfaceMetres, ...(r.profile ? { climbM: r.climbM!, descentM: r.descentM!, steepestPercent: r.steepestPercent!, profile: r.profile } : {}), steps, ms: Math.round(now() - t) };
     },
     routeDrive: (a): BridgeDrive => {
       need(roadGraph !== undefined, 'routeDrive: call loadRoadGraph first');
@@ -694,6 +698,15 @@ export function createBridge(): Bridge {
       need(typeof a.date === 'string' && Number.isFinite(a.minutes), 'tollRead: needs date and minutes');
       const toll = readDriveToll((a.reply as string | undefined) ?? NO_TOLL_REPLY, a.points as { lat: number; lon: number }[], a.date as string, a.minutes as number);
       return toll ? { found: true, ...toll } : { found: false };
+    },
+    fuelRequest: (a) => {
+      need(isPoint(a.at) && (FUEL_TYPES as readonly unknown[]).includes(a.fuel), `fuelRequest: needs at and a fuel of ${FUEL_TYPES.join(', ')}`);
+      return { body: fuelRequestBody(a.at as { lat: number; lon: number }, a.fuel as FuelType) };
+    },
+    fuelRead: (a) => {
+      need(typeof a.reply === 'string' && (FUEL_TYPES as readonly unknown[]).includes(a.fuel), 'fuelRead: needs reply and fuel');
+      const stations = readFuelReply(a.reply as string, a.fuel as FuelType);
+      return stations ? { found: true, stations } : { found: false, stations: [] };
     },
     tollCompare: (a) => {
       const priced = (v: unknown): v is DriveToll & { seconds: number } =>
@@ -753,9 +766,11 @@ export function createBridge(): Bridge {
       });
       return { options: parkingOptions(parks, a.to as { lat: number; lon: number }), places: parks.map(({ id, lat, lon }) => ({ id, lat, lon })), unreadable };
     },
-    driveGuideStart: () => {
-      need(lastDrive !== undefined, 'driveGuideStart: plan a drive first');
-      driveGuide = { guide: startDriveGuide(lastDrive!.graph, lastDrive!.route, lastDrive!.steps), state: INITIAL_DRIVE_STATE };
+    driveGuideStart: (a) => {
+      need(a.mode === undefined || a.mode === 'drive' || a.mode === 'cycle', 'driveGuideStart: mode is "drive" or "cycle"');
+      const planned = a.mode === 'cycle' ? lastRide : lastDrive;
+      need(planned !== undefined, `driveGuideStart: plan a ${a.mode === 'cycle' ? 'ride' : 'drive'} first`);
+      driveGuide = { guide: startDriveGuide(planned!.graph, planned!.route, planned!.steps, a.mode === 'cycle' ? lastRide!.walking : undefined), state: INITIAL_DRIVE_STATE };
       return {};
     },
     driveGuideStep: (a): DriveGuideView => {

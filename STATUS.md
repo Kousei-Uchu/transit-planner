@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 31 December 2026 (v193)
+Last updated: 31 December 2026 (v197)
 Current milestone: **M4 (Opal fare estimates) built and unit-tested (v27; v28 adds the weekly cap, Manly and Stockton ferry rules and Metro-to-train changes); M5a (vehicle view and notes) first slice built in v39 for the web app, unverified in a browser (`docs/vehicle-features.md` section 12); M5b (trip sharing) is specified, not built, and deferred until much later by instruction (`docs/trip-sharing.md`); M3 (live delays, re-planning and service alerts) built and unit-tested, not yet run against real feeds.** M3 is feature-complete; what remains is running it for real. M0 is done. M1 (web) and M2 (iPhone) first cuts exist and are unverified in a browser and on a device. M2 is sidelined by instruction (see `docs/instructions-log.md`).
 
 **Order of work, milestone list and open questions now live in `docs/roadmap.md` and `docs/open-questions.md`; sections 5 and 6 below summarise them and must match.**
@@ -16,6 +16,10 @@ Current milestone: **M4 (Opal fare estimates) built and unit-tested (v27; v28 ad
 - Rewrote the plan after the decision to have no hosted backend (on-device or Vercel only).
 
 **Code (all passing, typecheck clean; 468 tests as of v50)**
+- v197: **boating on the web** (`/boat.html`): same inputs, route, legs and warnings as the iPhone screen; tried in headless Chromium without map tiles. `.gitignore` now ignores only the root `data/`: the old rule also hid `apps/web/src/data/`, so the data browser source never reached GitHub. Driving and cycling are still missing on the web.
+- v196: **live guidance for rides** on the iPhone: Start ride on the cycling screen, spoken turns, a warning where the bike must be pushed, a new route after leaving it (35 m, proposed). Uses the driving guide. Tested in TypeScript; Swift not compiled, not ridden. The web app does not have this, fuel cost or FuelCheck yet.
+- v195: **pump prices from NSW FuelCheck** on the drive screen: the five cheapest within 5 km of the start, tap one to use it. Needs a free api.nsw key and secret in Settings. Request and reply format come from published examples, not yet run against the service; Swift not compiled.
+- v194: **fuel cost on the drive screen.** Type fuel use (L per 100 km) and price (cents per litre), both kept on the phone; shows one-way fuel cost and litres, plus tolls once priced. Swift not compiled.
 - v193: **boating follows the navigation marks** (`npm run build-watergrid`, then `apps/ios/scripts/prep.sh`). Red, green and cardinal marks each get a wrong side the search avoids; marked channels are open through mapped shallows; the 30 m shore margin became a cost, which opens the upper Parramatta River; the line is smoothed. Tried on the owner's water file and marks: Manly to Parramatta routes (31 km), still crossing 2 marks on the worked-out wrong side. Not checked on the water or on a phone.
 - v192: **cycling surfaces and hills.** Ground heights (`npm run fetch-elevation`, SRTM about 30 m) go into the cycling file and are used in route times; the screen shows unpaved and unrecorded distances, climb, descent, steepest uphill and a height chart, with an Avoid unpaved switch. Tested on made-up data only; Swift **not compiled**. Boat changes asked for on 30 December (follow markers, smoother line, Parramatta wharf failure) wait for the owner's water and marker files.
 - v191: **map data from one file** (`npm run extract-osm`, needs `brew install osmium-tool`): the public Overpass servers kept failing for the owner (30 December). Downloads New South Wales from Geofabrik once and cuts out cycle paths and water locally. Tried on made-up data only.

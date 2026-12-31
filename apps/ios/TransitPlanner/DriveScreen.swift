@@ -10,6 +10,14 @@ struct DriveScreen: View {
     @State private var avoidMotorways = false
     /// The driver's own entry (v184), empty until stated. Kept between launches.
     @AppStorage("licence") private var licence = ""
+    /// The car's fuel use and the pump price (v194), typed by the driver. Kept between launches.
+    @AppStorage("carLitresPer100km") private var fuelUse = ""
+    @AppStorage("fuelCentsPerLitre") private var fuelPrice = ""
+    @State private var tollCost: DriveToll?
+    @AppStorage("fuelType") private var fuelType = "U91"
+    @State private var stations: [FuelReply.Station]?
+    @State private var stationNote: String?
+    @State private var findingFuel = false
     @State private var rules: LicenceInfo?
     @State private var hazards: RouteHazards?
     @State private var hazardNote: String?
@@ -119,6 +127,7 @@ struct DriveScreen: View {
                 Text(hazardNote ?? "Checking live traffic...").foregroundStyle(.secondary)
             }
         }
+        fuelSection(drive)
         if to != nil { parkingSection(drive) }
         if let rules, !rules.reminders.isEmpty || !rules.bannedAreas.isEmpty {
             Section("Your licence") {
@@ -148,6 +157,103 @@ struct DriveScreen: View {
         if avoidTolls { avoid["toll"] = "avoid" }
         if avoidMotorways { avoid["motorway"] = "avoid" }
         return avoid
+    }
+
+    private func fuelSection(_ drive: DriveResult) -> some View {
+        Section("Fuel cost") {
+            LabeledContent("Fuel use (L per 100 km)") { field($fuelUse, id: "fuelUseField") }
+            LabeledContent("Price (cents per litre)") { field($fuelPrice, id: "fuelPriceField") }
+            fuelPrices
+            if let use = number(fuelUse), let price = number(fuelPrice) {
+                let litres = (drive.metres ?? 0) / 1000 * use / 100
+                let fuel = litres * price / 100
+                Text("About \(money(fuel)) of fuel, \(String(format: "%.1f", litres)) L, one way").font(.headline)
+                Text(total(fuel, drive))
+                Text("Parking, servicing and wear are not counted. Traffic can raise fuel use.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Text("Enter both to see the cost. Your car's trip computer or handbook gives the fuel use.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Nearby pump prices; tapping one fills in the price.
+    @ViewBuilder private var fuelPrices: some View {
+        Picker("Fuel", selection: $fuelType) {
+            Text("Unleaded 91").tag("U91")
+            Text("E10").tag("E10")
+            Text("Premium 95").tag("P95")
+            Text("Premium 98").tag("P98")
+            Text("Diesel").tag("DL")
+            Text("Premium diesel").tag("PDL")
+            Text("LPG").tag("LPG")
+        }
+        .onChange(of: fuelType) {
+            stations = nil
+            stationNote = nil
+        }
+        Button(findingFuel ? "Getting prices..." : "Get prices near the start") { Task { await findFuel() } }
+            .disabled(from == nil || findingFuel)
+        ForEach(stations ?? []) { station in
+            Button {
+                fuelPrice = String(format: "%.1f", station.centsPerLitre)
+            } label: {
+                VStack(alignment: .leading) {
+                    Text("\(String(format: "%.1f", station.centsPerLitre)) c, \(station.name)")
+                    Text("\(String(format: "%.1f", station.km)) km away, \(station.address)").font(.footnote).foregroundStyle(.secondary)
+                    Text("Updated \(station.updated)").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(.primary)
+        }
+        if stations?.isEmpty == true { Text("No prices for this fuel came back.") }
+        if let stationNote { Text(stationNote).font(.footnote).foregroundStyle(.orange) }
+        Text("Prices from NSW FuelCheck. Getting them sends your start point to the NSW Government.")
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+
+    private func findFuel() async {
+        guard let from else { return }
+        let asked = fuelType
+        findingFuel = true
+        defer { findingFuel = false }
+        stationNote = nil
+        do {
+            let found = try await model.fuelPrices(near: .init(lat: from.lat, lon: from.lon), fuel: asked)
+            guard self.from == from, fuelType == asked else { return }
+            stations = found
+        } catch {
+            guard self.from == from, fuelType == asked else { return }
+            stationNote = error.localizedDescription
+        }
+    }
+
+    private func field(_ text: Binding<String>, id: String) -> some View {
+        TextField("", text: text)
+            .keyboardType(.decimalPad)
+            .multilineTextAlignment(.trailing)
+            .accessibilityIdentifier(id)
+    }
+
+    /// A typed figure above zero; some keyboards give a comma for the decimal point.
+    private func number(_ text: String) -> Double? {
+        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")), value > 0 else { return nil }
+        return value
+    }
+
+    private func money(_ dollars: Double) -> String { String(format: "$%.2f", dollars) }
+
+    /// Fuel and tolls together, saying so when a toll is missing.
+    private func total(_ fuel: Double, _ drive: DriveResult) -> String {
+        if let toll = tollCost, toll.found, let low = toll.minCents, let high = toll.maxCents {
+            let from = money(fuel + Double(low) / 100), to = money(fuel + Double(high) / 100)
+            var text = "With tolls: " + (low == high ? from : "\(from) to \(to)")
+            if toll.harbour == "unknown" { text += ", plus the harbour toll" }
+            if toll.unsure == true { text += " (toll uncertain)" }
+            return text
+        }
+        return (drive.tolledMetres ?? 0) > 0 ? "Tolls are not included yet: tap Get toll price." : "No toll road on this route."
     }
 
     private func parkingSection(_ drive: DriveResult) -> some View {
@@ -228,7 +334,10 @@ struct DriveScreen: View {
         result = nil
         problem = nil
         toll = nil
+        tollCost = nil
         trade = nil
+        stations = nil
+        stationNote = nil
     }
 
     private func plan() async {
@@ -258,6 +367,7 @@ struct DriveScreen: View {
             let answer = try await model.tollPrice(path: drive.path ?? [])
             guard result == drive else { return } // the route changed while waiting
             toll = DriveStyle.toll(answer, lead: "Tolls if you leave now")
+            tollCost = answer
             if !avoidTolls, let shown = side(answer, drive), shown.maxCents > 0 { await compare(shown, with: drive) }
         } catch {
             guard result == drive else { return }

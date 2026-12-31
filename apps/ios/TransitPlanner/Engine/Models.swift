@@ -498,6 +498,22 @@ struct DriveToll: Decodable, Hashable {
     var harbour: String?
     var unsure: Bool?
 }
+/// Pump prices near a place (v195), read from a NSW FuelCheck reply.
+struct FuelRequest: Encodable { var at: DriveRequest.Point; var fuel: String }
+struct FuelRead: Encodable { var reply: String; var fuel: String }
+struct FuelReply: Decodable {
+    struct Station: Decodable, Hashable, Identifiable {
+        var id: String
+        var name: String
+        var address: String
+        var centsPerLitre: Double
+        var km: Double
+        var updated: String
+    }
+    var found: Bool
+    var stations: [Station]
+}
+
 struct TollRequest: Encodable { var points: [DriveRequest.Point]; var departureTime: String }
 struct TollBody: Decodable { var body: String }
 struct TollSide: Encodable { var minCents: Int; var maxCents: Int; var harbour: String; var unsure: Bool; var seconds: Double }
@@ -537,6 +553,8 @@ struct DriveGuideView: Decodable, Hashable {
     var laneText: String?
     var speech: String?
     var inTunnel: Bool
+    /// On a ride, a stretch to push the bike (v196).
+    var pushing: Bool? = nil
     var reroute: Bool
 }
 

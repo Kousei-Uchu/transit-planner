@@ -1,8 +1,9 @@
 import Charts
 import MapKit
 import SwiftUI
+import UIKit
 
-/// Plans a ride (v188): the route on a map with the stretches to push the bike dashed, and its steps. No live guidance yet.
+/// Plans a ride (v188): the route on a map with the stretches to push the bike dashed, and its steps, with live guidance from there (v196).
 struct CycleScreen: View {
     @EnvironmentObject private var model: PlannerModel
     @State private var from: PlaceHit?
@@ -12,6 +13,7 @@ struct CycleScreen: View {
     @State private var result: CycleResult?
     @State private var problem: String?
     @State private var planning = false
+    @State private var guiding = false
     @State private var camera: MapCameraPosition = .automatic
 
     var body: some View {
@@ -32,6 +34,11 @@ struct CycleScreen: View {
             if let ride = result, ride.found { results(ride) }
         }
         .navigationTitle("Cycle")
+        .navigationDestination(isPresented: $guiding) {
+            if let result, let to {
+                CycleGuideScreen(ride: result, to: to, style: style, avoidUnpaved: avoidUnpaved).environmentObject(model)
+            }
+        }
         .onChange(of: from) { clear() }
         .onChange(of: to) { clear() }
         .onChange(of: style) { clear() }
@@ -68,6 +75,10 @@ struct CycleScreen: View {
             }
             .frame(height: 320)
             .listRowInsets(EdgeInsets())
+            if to != nil {
+                Button("Start ride") { guiding = true }
+                    .accessibilityIdentifier("startRideButton")
+            }
         }
         if let profile = ride.profile, profile.count > 1 {
             Section("Height (m) along the ride (km)") {
@@ -118,5 +129,146 @@ struct CycleScreen: View {
         } catch {
             problem = "Could not plan: \(error.localizedDescription)"
         }
+    }
+}
+
+/// Live guidance for a planned ride (v196): the next turn, spoken, when to push, and a new route after a wrong turn.
+struct CycleGuideScreen: View {
+    @EnvironmentObject private var model: PlannerModel
+    @StateObject private var location = LocationFeed()
+    @State private var ride: CycleResult
+    let to: PlaceHit
+    let style: String
+    let avoidUnpaved: Bool
+
+    init(ride: CycleResult, to: PlaceHit, style: String, avoidUnpaved: Bool) {
+        _ride = State(initialValue: ride)
+        self.to = to
+        self.style = style
+        self.avoidUnpaved = avoidUnpaved
+    }
+
+    @State private var view: DriveGuideView?
+    @State private var started = false
+    @State private var rerouting = false
+    @State private var lastReroute = Date.distantPast
+    @State private var problem: String?
+    @State private var speak = true
+    @State private var speaker = WalkSpeaker()
+    @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            card.padding()
+            Map(position: $camera) {
+                MapPolyline(coordinates: (ride.path ?? []).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+                    .stroke(.green, lineWidth: 5)
+                Marker(to.name, coordinate: CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon))
+                UserAnnotation()
+            }
+            .mapControls { MapUserLocationButton(); MapCompass() }
+        }
+        .navigationTitle("Riding")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    speak.toggle()
+                    if !speak { speaker.stop() }
+                } label: { Image(systemName: speak ? "speaker.wave.2" : "speaker.slash") }
+                    .accessibilityLabel(speak ? "Mute directions" : "Speak directions")
+            }
+        }
+        .task { await begin() }
+        .onAppear { location.start(background: true); UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear {
+            location.stop(); speaker.stop(); UIApplication.shared.isIdleTimerDisabled = false
+            Task { await model.driveGuideStop() }
+        }
+        .onChange(of: location.fix) { _, fix in
+            if let fix { Task { await step(fix) } }
+        }
+    }
+
+    @ViewBuilder private var card: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let problem {
+                Text(problem).foregroundStyle(.red)
+            } else if location.denied {
+                Text("Location is off for this app. Turn it on in Settings, Privacy, Location Services.")
+            } else if rerouting {
+                Text("Finding a new route...").font(.title3.weight(.semibold))
+            } else if let view {
+                status(view)
+            } else {
+                Text("Waiting for your position...").foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func status(_ view: DriveGuideView) -> some View {
+        if view.status == "arrived" {
+            Label("You have arrived.", systemImage: "flag.checkered").font(.title3.weight(.semibold))
+        } else {
+            if view.status == "joining" {
+                Text("You are not on the route yet.").font(.title3.weight(.semibold))
+                Button("Route from where I am") { Task { await reroute() } }.buttonStyle(.borderedProminent)
+            } else if view.status == "off_route" {
+                Text("You are off the route.").font(.title3.weight(.semibold))
+            } else if let index = view.nextStep, let steps = ride.steps, steps.indices.contains(index) {
+                HStack(spacing: 12) {
+                    Image(systemName: DriveStyle.symbol(steps[index])).font(.title).frame(width: 36)
+                    VStack(alignment: .leading) {
+                        Text(DriveStyle.distance(view.nextStepM ?? 0)).font(.title2.weight(.bold))
+                        Text(steps[index].text).font(.headline)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if view.pushing == true { Label("Push your bike here", systemImage: "figure.walk").foregroundStyle(.orange) }
+            Text("\(Int((view.secondsLeft / 60).rounded(.up))) min, \(DriveStyle.distance(view.leftM)) left")
+                .font(.subheadline).foregroundStyle(.secondary)
+            if view.status == "poor_signal" {
+                Text("Weak position. Waiting for a better one.").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func begin() async {
+        guard !started else { return }
+        do {
+            try await model.cycleGuideStart()
+            started = true
+            if let fix = location.fix { await step(fix) }
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func step(_ fix: LocationFeed.Fix) async {
+        guard started, !rerouting else { return }
+        do {
+            let next = try await model.driveGuideStep(DriveFix(
+                lat: fix.lat, lon: fix.lon, tSec: ProcessInfo.processInfo.systemUptime, accuracyM: fix.accuracyM, speedMps: fix.speedMps))
+            view = next
+            if speak, let words = next.speech { speaker.say(words) }
+            if next.reroute, Date().timeIntervalSince(lastReroute) > 15 { await reroute() }
+        } catch { problem = error.localizedDescription }
+    }
+
+    /// Plans again from the current position. The old route stays if none is found.
+    private func reroute() async {
+        guard let fix = location.fix, !rerouting else { return }
+        rerouting = true
+        defer { rerouting = false }
+        lastReroute = Date()
+        do {
+            let next = try await model.planCycle(CycleRequest(
+                from: .init(lat: fix.lat, lon: fix.lon), to: .init(lat: to.lat, lon: to.lon), style: style, avoidUnpaved: avoidUnpaved))
+            guard next.found else { return }
+            try await model.cycleGuideStart()
+            ride = next
+            view = nil
+            problem = nil
+        } catch { problem = error.localizedDescription }
     }
 }

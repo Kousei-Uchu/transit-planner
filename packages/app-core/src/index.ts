@@ -39,5 +39,6 @@ export * from './compactRoad';
 export * from './cycleRoute';
 export * from './waterGrid';
 export * from './waterMarks';
+export * from './fuelCheck';
 export * from './driveSteps';
 export * from './driveGuide';

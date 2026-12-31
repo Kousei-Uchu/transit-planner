@@ -581,6 +581,11 @@ PHONE
 fi
 cat <<'MANUAL'
 
+  Boat, driving and cycling (v193 to v196)
+    [ ] Boat: rebuild the water file, then plan Manly to Parramatta. Does the line stay on the correct side of the marks?
+    [ ] Drive: enter fuel use, save the FuelCheck key in Settings, get prices near a start and tap one.
+    [ ] Cycle: plan a short ride, tap Start ride, and check the spoken turns, the push warning and a new route after a wrong turn. Do this somewhere safe, on foot first.
+
   Data
     [ ] check-live (v35): regional feeds (nswtrains, regionbuses) are not judged. Under 80 percent on another feed is a warning, under 50 a failure.
         Known from the 7 Dec run: Sydney Trains 75, CBD light rail 62 (warnings). Send me the log if any feed fails.

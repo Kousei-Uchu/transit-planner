@@ -234,6 +234,10 @@ final class PlannerModel: ObservableObject {
         guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
         try await engine.driveGuideStart()
     }
+    func cycleGuideStart() async throws {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        try await engine.cycleGuideStart()
+    }
     func driveGuideStep(_ fix: DriveFix) async throws -> DriveGuideView {
         guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
         return try await engine.driveGuideStep(fix)
@@ -311,6 +315,17 @@ final class PlannerModel: ObservableObject {
         for place in read.places { known[place.id] = [place.lat, place.lon] }
         UserDefaults.standard.set(known, forKey: "carParkPlaces")
         return (read.options, missed + read.unreadable)
+    }
+
+    /// Asks NSW FuelCheck for prices near a place. Sends that place to the NSW Government, so only when asked.
+    func fuelPrices(near at: DriveRequest.Point, fuel: String) async throws -> [FuelReply.Station] {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        guard let keys = FuelKeyStore.load() else { throw FuelError.noKey }
+        let body = try await engine.fuelRequest(FuelRequest(at: at, fuel: fuel)).body
+        let reply = try await FuelClient().nearby(body: body, keys: keys)
+        let read = try await engine.fuelRead(FuelRead(reply: reply, fuel: fuel))
+        guard read.found else { throw FuelError.unreadable }
+        return read.stations
     }
 
     func tollCompare(_ request: TollCompareRequest) async throws -> String {

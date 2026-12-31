@@ -146,9 +146,12 @@ final class EngineBridge: @unchecked Sendable {
     func hazardsRead(_ request: HazardRequest) async throws -> RouteHazards { try await call("hazardsRead", request) }
     func parkingRead(_ request: ParkingRequest) async throws -> ParkingReply { try await call("parkingRead", request) }
     func licenceInfo(_ request: LicenceRequest) async throws -> LicenceInfo { try await call("licenceInfo", request) }
+    func fuelRequest(_ request: FuelRequest) async throws -> TollBody { try await call("fuelRequest", request) }
+    func fuelRead(_ request: FuelRead) async throws -> FuelReply { try await call("fuelRead", request) }
     func tollCompare(_ request: TollCompareRequest) async throws -> TollCompareText { try await call("tollCompare", request) }
     // Driving guidance (v175). Follows the last drive planned. No screen uses these yet.
     func driveGuideStart() async throws { let _: [String: Bool] = try await call("driveGuideStart", [String: String]()) }
+    func cycleGuideStart() async throws { let _: [String: Bool] = try await call("driveGuideStart", ["mode": "cycle"]) }
     func driveGuideStep(_ fix: DriveFix) async throws -> DriveGuideView { try await call("driveGuideStep", fix) }
     func driveGuideStop() async throws { let _: [String: Bool] = try await call("driveGuideStop", [String: String]()) }
     /// Hands `timetable.shapes.json` to the engine (v136), so the data browser maps can draw the real path.
