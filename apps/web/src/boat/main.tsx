@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { decodeWaterFile, planBoat, type BoatPlan, type PlaceHit, type WaterFile } from '@transit/app-core';
+import { decodeWaterFile, planBoat, planSailTrip, type SailTrip, type BoatPlan, type PlaceHit, type WaterFile } from '@transit/app-core';
 import { PlaceInput } from '../components/PlaceInput';
 import '../styles.css';
 
@@ -14,6 +14,7 @@ const REASONS: Record<Extract<BoatPlan, { found: false }>['reason'], string> = {
   'too-far': 'Too far to plan in one go. Try a nearer destination.',
   'no-route': 'No route found that keeps off land and shallow water.',
 };
+const WINDS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const miles = (metres: number): string => `${(metres / 1852).toFixed(1)} nautical miles`;
 const onMap = (p: { lat: number; lon: number }): PlaceHit => ({ name: 'Point on map', lat: p.lat, lon: p.lon, modes: [], stopCount: 0 });
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -27,6 +28,15 @@ function Boat() {
   const [draught, setDraught] = useState('0.5');
   const [fuel, setFuel] = useState('');
   const [plan, setPlan] = useState<BoatPlan | null>(null);
+  // Sailing (v199), matching the iPhone.
+  const [sailing, setSailing] = useState(false);
+  const [windFrom, setWindFrom] = useState('180');
+  const [windKnots, setWindKnots] = useState('12');
+  const [waterline, setWaterline] = useState('8');
+  const [sailDraught, setSailDraught] = useState('1.5');
+  const [motor, setMotor] = useState('');
+  const [sail, setSail] = useState<SailTrip | null>(null);
+  const [motorMinutes, setMotorMinutes] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map>();
   const markers = useRef<maplibregl.Marker[]>([]);
@@ -64,7 +74,10 @@ function Boat() {
   }, []);
 
   // A changed end or boat makes the shown route stale.
-  useEffect(() => setPlan(null), [from, to, knots, draught, fuel]);
+  useEffect(() => {
+    setPlan(null);
+    setSail(null);
+  }, [from, to, knots, draught, fuel, sailing, windFrom, windKnots, waterline, sailDraught, motor]);
 
   useEffect(() => {
     const m = map.current;
@@ -79,15 +92,23 @@ function Boat() {
     const draw = (): void => {
       const source = m.getSource('route') as maplibregl.GeoJSONSource | undefined;
       if (!source) return void m.once('load', draw);
-      source.setData(plan?.found ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: plan.path.map((p) => [p.lon, p.lat]) } } : EMPTY);
+      const path = sail?.found ? sail.path : plan?.found ? plan.path : null;
+      source.setData(path ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: path.map((p) => [p.lon, p.lat]) } } : EMPTY);
     };
     draw();
-  }, [plan]);
+  }, [plan, sail]);
 
   const speed = Number(knots), depth = Number(draught), burn = Number(fuel);
-  const ready = water !== null && from !== null && to !== null && speed > 0 && depth > 0 && burn >= 0;
+  const boatOk = sailing ? Number(waterline) > 0 && Number(sailDraught) > 0 && Number(windKnots) >= 0 : speed > 0 && depth > 0 && burn >= 0;
+  const ready = water !== null && from !== null && to !== null && boatOk;
   const run = (): void => {
     if (!ready) return;
+    if (sailing) {
+      setSail(planSailTrip(water, from, to, { windFromDeg: Number(windFrom), windKnots: Number(windKnots), lwlM: Number(waterline), draughtM: Number(sailDraught) }));
+      const powered = Number(motor) > 0 ? planBoat(water, from, to, { cruiseKnots: Number(motor), draughtM: Number(sailDraught) }) : null;
+      setMotorMinutes(powered?.found ? powered.minutes : null);
+      return;
+    }
     setPlan(planBoat(water, from, to, { cruiseKnots: speed, draughtM: depth, ...(burn > 0 ? { fuelLitresPerHour: burn } : {}) }));
   };
   const number = (label: string, value: string, set: (v: string) => void) => (
@@ -103,13 +124,45 @@ function Boat() {
         <PlaceInput label="From" groups={[]} value={from} onChange={setFrom} />
         <PlaceInput label="To" groups={[]} value={to} onChange={setTo} />
         <p className="status">Or tap the map: the start first, then the destination.</p>
-        {number('Cruising speed (knots)', knots, setKnots)}
-        {number('Draught (m)', draught, setDraught)}
-        {number('Fuel (L per hour, optional)', fuel, setFuel)}
+        <label className="field"><span>Kind</span>
+          <select value={sailing ? 'sail' : 'power'} onChange={(e) => setSailing(e.target.value === 'sail')}>
+            <option value="power">Power</option>
+            <option value="sail">Sail</option>
+          </select>
+        </label>
+        {sailing ? (
+          <>
+            <label className="field"><span>Wind from</span>
+              <select value={windFrom} onChange={(e) => setWindFrom(e.target.value)}>
+                {WINDS.map((w, i) => <option key={w} value={String(i * 45)}>{w}</option>)}
+              </select>
+            </label>
+            {number('Wind speed (knots)', windKnots, setWindKnots)}
+            {number('Waterline length (m)', waterline, setWaterline)}
+            {number('Draught (m)', sailDraught, setSailDraught)}
+            {number('Motor speed (knots, optional)', motor, setMotor)}
+          </>
+        ) : (
+          <>
+            {number('Cruising speed (knots)', knots, setKnots)}
+            {number('Draught (m)', draught, setDraught)}
+            {number('Fuel (L per hour, optional)', fuel, setFuel)}
+          </>
+        )}
         <p><button type="button" disabled={!ready} onClick={run}>Plan route</button></p>
         {problem && <p className="error" role="alert">{problem}</p>}
         {!water && !problem && <p className="status">Loading the water file…</p>}
         {plan && !plan.found && <p className="error" role="alert">{REASONS[plan.reason]}</p>}
+        {sail && !sail.found && <p className="error" role="alert">{sail.reason === 'no-wind' ? 'Enter a wind speed above 0.' : REASONS[sail.reason]}</p>}
+        {sail?.found && (
+          <section aria-label="Sailing route">
+            <p><strong>About {Math.max(1, Math.round(sail.minutes))} min, {miles(sail.metres)}, {sail.turns} {sail.turns === 1 ? 'tack or gybe' : 'tacks or gybes'}</strong></p>
+            {motorMinutes !== null && <p>Motoring would take about {Math.max(1, Math.round(motorMinutes))} min.</p>}
+            {sail.warnings.map((w) => <p key={w} className="status warn">{w}</p>)}
+            <h2>Legs</h2>
+            <ol>{sail.legs.map((leg, i) => <li key={i}>Heading {String(Math.round(leg.headingDeg)).padStart(3, '0')}° true, {leg.knots.toFixed(1)} knots, {miles(leg.metres)}</li>)}</ol>
+          </section>
+        )}
         {plan?.found && (
           <section aria-label="Route">
             <p><strong>About {Math.max(1, Math.round(plan.minutes))} min, {miles(plan.metres)}</strong></p>

@@ -26,5 +26,10 @@ osmium extract --strategy smart -b 150.75,-34.15,151.4,-33.4 "$PBF" -o "$tmp/wat
 osmium tags-filter "$tmp/sydney.osm.pbf" w/highway=cycleway,path,track,pedestrian,footway -o "$tmp/paths.opl"
 osmium tags-filter "$tmp/waters.osm.pbf" w/natural=coastline,water w/waterway=riverbank r/natural=water -o "$tmp/water.opl"
 
+# Car parks for drive then walk (v200).
+osmium tags-filter "$tmp/sydney.osm.pbf" nwr/amenity=parking -o "$tmp/parking.osm.pbf"
+osmium export "$tmp/parking.osm.pbf" -f geojsonseq -x print_record_separator=false --geometry-types=point,polygon -o "$tmp/parking.geojsonseq"
+npx tsx tools/bench/src/build-carparks.ts "$tmp/parking.geojsonseq" data/carparks.json
+
 npx tsx tools/bench/src/opl-to-tiles.ts "$tmp/paths.opl" data/osm-paths/extract.json paths
 npx tsx tools/bench/src/opl-to-tiles.ts "$tmp/water.opl" data/osm-water/extract.json

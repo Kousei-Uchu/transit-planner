@@ -156,29 +156,28 @@ struct CycleGuideScreen: View {
     @State private var speak = true
     @State private var speaker = WalkSpeaker()
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
+    @State private var following = true
+    @State private var course = 0.0
 
     var body: some View {
-        VStack(spacing: 0) {
-            card.padding()
             Map(position: $camera) {
                 MapPolyline(coordinates: (ride.path ?? []).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
                     .stroke(.green, lineWidth: 5)
                 Marker(to.name, coordinate: CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon))
                 UserAnnotation()
             }
-            .mapControls { MapUserLocationButton(); MapCompass() }
-        }
-        .navigationTitle("Riding")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    speak.toggle()
-                    if !speak { speaker.stop() }
-                } label: { Image(systemName: speak ? "speaker.wave.2" : "speaker.slash") }
-                    .accessibilityLabel(speak ? "Mute directions" : "Speak directions")
+            .mapControls { MapCompass() }
+            .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { _ in following = false })
+            .safeAreaInset(edge: .top) { card.navBanner() }
+            .safeAreaInset(edge: .bottom) {
+                NavBar(speak: $speak, following: following, recentre: {
+                    following = true
+                    if let fix = location.fix { follow(fix) }
+                }, muted: { speaker.stop() }) {
+                    if let view, view.status != "arrived" { NavArrival(seconds: view.secondsLeft, metres: view.leftM) }
+                }
             }
-        }
+            .toolbar(.hidden, for: .navigationBar)
         .task { await begin() }
         .onAppear { location.start(background: true); UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
@@ -186,14 +185,22 @@ struct CycleGuideScreen: View {
             Task { await model.driveGuideStop() }
         }
         .onChange(of: location.fix) { _, fix in
-            if let fix { Task { await step(fix) } }
+            if let fix {
+                follow(fix)
+                Task { await step(fix) }
+            }
         }
+    }
+
+    private func follow(_ fix: LocationFeed.Fix) {
+        if let heading = fix.courseDeg { course = heading }
+        if following { withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: course, nearest: 350) } }
     }
 
     @ViewBuilder private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let problem {
-                Text(problem).foregroundStyle(.red)
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
             } else if location.denied {
                 Text("Location is off for this app. Turn it on in Settings, Privacy, Location Services.")
             } else if rerouting {
@@ -201,7 +208,7 @@ struct CycleGuideScreen: View {
             } else if let view {
                 status(view)
             } else {
-                Text("Waiting for your position...").foregroundStyle(.secondary)
+                Text("Waiting for your position...")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,24 +220,22 @@ struct CycleGuideScreen: View {
         } else {
             if view.status == "joining" {
                 Text("You are not on the route yet.").font(.title3.weight(.semibold))
-                Button("Route from where I am") { Task { await reroute() } }.buttonStyle(.borderedProminent)
+                Button("Route from where I am") { Task { await reroute() } }.buttonStyle(.bordered)
             } else if view.status == "off_route" {
                 Text("You are off the route.").font(.title3.weight(.semibold))
             } else if let index = view.nextStep, let steps = ride.steps, steps.indices.contains(index) {
                 HStack(spacing: 12) {
-                    Image(systemName: DriveStyle.symbol(steps[index])).font(.title).frame(width: 36)
+                    Image(systemName: DriveStyle.symbol(steps[index])).font(.system(size: 44, weight: .bold)).frame(width: 56)
                     VStack(alignment: .leading) {
-                        Text(DriveStyle.distance(view.nextStepM ?? 0)).font(.title2.weight(.bold))
+                        Text(DriveStyle.distance(view.nextStepM ?? 0)).font(.timeStyle(.largeTitle))
                         Text(steps[index].text).font(.headline)
                     }
                 }
                 .accessibilityElement(children: .combine)
             }
-            if view.pushing == true { Label("Push your bike here", systemImage: "figure.walk").foregroundStyle(.orange) }
-            Text("\(Int((view.secondsLeft / 60).rounded(.up))) min, \(DriveStyle.distance(view.leftM)) left")
-                .font(.subheadline).foregroundStyle(.secondary)
+            if view.pushing == true { Label("Push your bike here", systemImage: "figure.walk").font(.headline) }
             if view.status == "poor_signal" {
-                Text("Weak position. Waiting for a better one.").font(.footnote).foregroundStyle(.secondary)
+                Text("Weak position. Waiting for a better one.").font(.footnote)
             }
         }
     }

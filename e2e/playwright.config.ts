@@ -43,7 +43,8 @@ export default defineConfig({
     // No live address, whatever is in a .env file of the web app: the first test expects "Scheduled times only".
     // v114: DEV_PROXY=0 as well. With TFNSW_API_KEY exported, the dev server starts its own live proxy whenever VITE_LIVE_URL is empty,
     // and the page then says "Live data updated" instead (found in the 12 December run that had a key set).
-    server(5191, { VITE_LIVE_URL: '', DEV_PROXY: '0' }),
+    // VITE_ROADS_URL only affects drive.html; its requests are answered inside the test (v206).
+    server(5191, { VITE_LIVE_URL: '', DEV_PROXY: '0', VITE_ROADS_URL: '/api' }),
     // The same app, told a live proxy exists at an address nothing listens on: the "Live data unavailable" checks.
     server(5192, { VITE_LIVE_URL: 'http://127.0.0.1:9/api/delays' }),
   ],

@@ -51,6 +51,12 @@ struct FareEstimate: Decodable, Hashable {
 
     private struct IgnoredPart: Decodable {}
 
+    /// What the trip costs everyone, airport fees included, to set against driving (v199).
+    var totalCents: Double {
+        if let party { return party.expectedCents + (party.airportFeeCents ?? 0) }
+        return expectedCents + airportFeeCents
+    }
+
     /// Nothing to show for a journey with no priced part (all walking).
     var isPriced: Bool { partCount > 0 }
 
@@ -108,6 +114,7 @@ enum PassengerType: String, CaseIterable, Identifiable {
 struct PartyTotal: Decodable, Hashable {
     var people: Int
     var expectedCents: Double
+    var airportFeeCents: Double?
     var display: String
     var label: String
     var lines: [Line]

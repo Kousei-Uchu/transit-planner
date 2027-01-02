@@ -36,6 +36,11 @@ CG="$ROOT/data/cyclegraph.bin"
 rm -f TransitPlanner/Resources/cyclegraph.bin
 if [ -f "$CG" ]; then cp "$CG" TransitPlanner/Resources/cyclegraph.bin; echo "Cycling graph: $CG ($(du -h "$CG" | cut -f1))"; else echo "No data/cyclegraph.bin: no cycling routes."; fi
 
+# Car parks for drive then walk (npm run extract-osm). Optional.
+CP="$ROOT/data/carparks.json"
+rm -f TransitPlanner/Resources/carparks.json
+if [ -f "$CP" ]; then cp "$CP" TransitPlanner/Resources/carparks.json; echo "Car parks: $CP ($(du -h "$CP" | cut -f1))"; else echo "No data/carparks.json: drive then walk uses station car parks only."; fi
+
 # The water file for boating, if there is one (npm run build-watergrid). Optional.
 WT="$ROOT/data/watergrid.bin"
 rm -f TransitPlanner/Resources/watergrid.bin

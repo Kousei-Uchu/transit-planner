@@ -75,6 +75,8 @@ enum Leg: Decodable, Hashable {
         }
     }
 
+    var from: Place { switch self { case .walk(let l): return l.from; case .transit(let l): return l.from } }
+    var to: Place { switch self { case .walk(let l): return l.to; case .transit(let l): return l.to } }
     var departSec: Double { switch self { case .walk(let l): return l.departSec; case .transit(let l): return l.departSec } }
     var arriveSec: Double { switch self { case .walk(let l): return l.arriveSec; case .transit(let l): return l.arriveSec } }
 }
@@ -476,6 +478,17 @@ struct DriveRequest: Encodable {
     var alternative: Bool? = nil
     /// Closed stretches to keep off (v198).
     var closures: [[Point]]? = nil
+    /// The driver's saved places (v203). `PlannerModel` fills these in.
+    var avoidAreas: [DriveArea]? = nil
+    var preferStreets: [String]? = nil
+}
+
+struct DriveArea: Codable, Hashable {
+    var lat: Double
+    var lon: Double
+    var radiusMetres: Double
+    /// "avoid" (only if there is no reasonable way round) or "never".
+    var strength: String
 }
 
 /// `found` false comes with a `reason`; otherwise the other fields are there.
@@ -645,6 +658,90 @@ struct CycleResult: Decodable, Hashable {
 }
 
 /// A boat route (v189).
+/// Drive then walk (v200).
+struct DriveWalkRequest: Encodable {
+    struct Station: Encodable { var name: String; var lat: Double; var lon: Double }
+    var from: DriveRequest.Point
+    var to: DriveRequest.Point
+    var licence: String?
+    var avoid: [String: String]?
+    var stations: [Station]
+    var avoidAreas: [DriveArea]? = nil
+    var preferStreets: [String]? = nil
+}
+struct DriveWalkResult: Decodable {
+    struct Option: Decodable, Hashable {
+        var name: String?
+        var lat: Double
+        var lon: Double
+        var fee: Bool?
+        var spaces: Int?
+        var station: Bool?
+        var driveSec: Double
+        var tolledM: Double
+        var walkSec: Double
+        var walkM: Double
+        var parkSec: Double
+        var totalSec: Double
+        var walkEstimated: Bool
+        var drivePath: [DriveRequest.Point]
+        var walkPath: [DriveRequest.Point]
+    }
+    var found: Bool
+    var reason: String?
+    var options: [Option]
+}
+
+/// Sailing on the water file (v199). `windFromDeg` is where the wind blows from, in degrees true.
+struct SailRequest: Encodable {
+    var from: DriveRequest.Point
+    var to: DriveRequest.Point
+    var windFromDeg: Double
+    var windKnots: Double
+    var lwlM: Double
+    var draughtM: Double
+    var motorKnots: Double?
+}
+struct SailResult: Decodable, Hashable {
+    struct Leg: Decodable, Hashable { var headingDeg: Double; var metres: Double; var knots: Double }
+    var found: Bool
+    var reason: String?
+    var path: [DriveRequest.Point]?
+    var metres: Double?
+    var minutes: Double?
+    var turns: Int?
+    var legs: [Leg]?
+    var warnings: [String]?
+    var motorMinutes: Double?
+    var made: String
+}
+
+extension SailResult {
+    /// The shape the boat guidance screen follows (v203).
+    var asRoute: BoatResult {
+        BoatResult(found: found, reason: reason, path: path, metres: metres, minutes: minutes, legs: nil,
+                   warnings: warnings, movedStartM: nil, movedEndM: nil, litres: nil, made: made)
+    }
+    var averageKnots: Double {
+        guard let metres, let minutes, minutes > 0, metres > 0 else { return 4 }
+        return metres / 1852 / (minutes / 60)
+    }
+}
+
+/// Opal against driving (v199). Amounts are cents.
+struct CompareRequest: Encodable {
+    var opalCents: Double
+    var km: Double
+    var litresPer100km: Double
+    var fuelCentsPerLitre: Double
+    var tollsCents: Double?
+    var parkingCents: Double?
+}
+struct CompareResult: Decodable, Hashable {
+    var headline: String
+    var assumptions: [String]
+}
+
 struct BoatRequest: Encodable {
     var from: DriveRequest.Point
     var to: DriveRequest.Point

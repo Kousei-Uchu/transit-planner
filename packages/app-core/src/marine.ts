@@ -120,6 +120,8 @@ export interface MarineOptions {
   trafficLookaheadMin?: number;
   /** How far to keep from predicted traffic, in metres. Proposed 150. */
   trafficClearM?: number;
+  /** Sailing only (v204): what each square's sailing time is multiplied by when choosing a way, 1 or more. */
+  slowCells?: Float32Array;
 }
 
 export const CAUTION_FACTOR = 3;

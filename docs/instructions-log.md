@@ -849,3 +849,64 @@ How this was applied (v157): fixed the two Swift compile errors the owner's run 
 > (uploaded all-ios-ui-tests.log and the Desktop zip; asked if the screenshots were wanted)
 
 How this was applied (v158): recorded the passing 17 December simulator run, reviewed the screenshots and let the walk directions row wrap; see `STATUS.md`.
+
+> let's do Sailing and Opal against driving, because they seem to be quick wins. then we can get some movement going on "Drive then Walk".
+
+How this was applied (v199): screens for both on the web and the iPhone, sailing planned on the real water file format; see `STATUS.md`. Drive then walk is next.
+
+> go on
+
+How this was applied (v200): drive then walk, first combined trip, with the proposed default that parking prices and booking links wait; see `STATUS.md`.
+
+> it built.
+
+How this was applied (v201): walking guidance from the car park; see `STATUS.md`.
+
+> next
+
+How this was applied (v202): driving on the web, the next gap that could be built and tested without the owner's phone, key or machine; see `STATUS.md`.
+
+> what remains for the ios app?
+> keep going on what you can
+
+How this was applied (v203): the iPhone items needing no data or decision, then cycling on the web; see `STATUS.md`. Tides and restricted areas on the boat screen were left: they need area data wired in from downloaded files.
+
+> *next*
+
+How this was applied (v204): navigation marks in sail planning; see `STATUS.md`.
+
+> onward
+
+How this was applied (v205): road choices on the web drive page; toll prices and Park&Ride left for the owner's decision on the proxy.
+
+> go on
+
+How this was applied (v206): taken as "default" to the question in the v205 reply: the proxy may use the key for toll prices and car parks, off unless switched on.
+
+> now lets redesign the iOS app's entire UI and flow to feel like a real navigation app
+
+How this was applied (v207): the front door first; see `STATUS.md`.
+
+> go on
+
+How this was applied (v208): the driving guidance screen of the redesign; see `STATUS.md`.
+
+> onward
+
+How this was applied (v209): walking and cycling guidance in the new layout; see `STATUS.md`.
+
+> next
+
+How this was applied (v210): the transit screens of the redesign; see `STATUS.md`.
+
+> automate the simulator to save screenshots (and whatever else you need and are waiting on) to a singular .zip in my Desktop (or multiple if any are over 28mb in size).
+
+How this was applied (v211): `scripts/ios-report.sh`.
+
+> [uploaded the v211 report zip]
+
+How this was applied (v212): fixes for what the screenshots showed; see `STATUS.md`.
+
+> while that's running, a change that wont need any UI testing; could we please give it the ability to fetch it's own map tiles in the app itself (if needed) so it can navigate to places a bit further away than just like a small area i pre-downloaded
+
+How this was applied (v213): read as the road data routing uses (Apple's map pictures already load anywhere); see `STATUS.md`.

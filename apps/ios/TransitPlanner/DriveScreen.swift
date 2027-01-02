@@ -8,6 +8,7 @@ struct DriveScreen: View {
     @State private var to: PlaceHit?
     @State private var avoidTolls = false
     @State private var avoidMotorways = false
+    @State private var avoidUnsealed = false
     /// The driver's own entry (v184), empty until stated. Kept between launches.
     @AppStorage("licence") private var licence = ""
     /// The car's fuel use and the pump price (v194), typed by the driver. Kept between launches.
@@ -36,6 +37,11 @@ struct DriveScreen: View {
     @State private var pricing = false
     @State private var camera: MapCameraPosition = .automatic
 
+    init(from: PlaceHit? = nil, to: PlaceHit? = nil) {
+        _from = State(initialValue: from)
+        _to = State(initialValue: to)
+    }
+
     var body: some View {
         List {
             Section {
@@ -43,6 +49,7 @@ struct DriveScreen: View {
                 DrivePlaceField(title: "To", place: $to)
                 Toggle("Avoid tolls", isOn: $avoidTolls)
                 Toggle("Avoid motorways", isOn: $avoidMotorways)
+                Toggle("Avoid unsealed roads", isOn: $avoidUnsealed)
                 Picker("Licence", selection: $licence) {
                     Text("Not stated").tag("")
                     Text("Learner").tag("L")
@@ -64,7 +71,23 @@ struct DriveScreen: View {
         .onChange(of: to) { clear() }
         .onChange(of: avoidTolls) { clear() }
         .onChange(of: avoidMotorways) { clear() }
+        .onChange(of: avoidUnsealed) { clear() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    DrivePlacesScreen().environmentObject(model)
+                } label: { Image(systemName: "mappin.slash") }
+                    .accessibilityLabel("Areas to avoid and streets to prefer")
+            }
+        }
         .onChange(of: licence) { clear() }
+        .onAppear {
+            // Drive then walk may have left the engine following a route to a car park (v200).
+            guard model.driveReplaced else { return }
+            model.driveReplaced = false
+            let closed = avoided
+            Task { await plan(around: closed) }
+        }
         .navigationDestination(isPresented: $guiding) {
             if let result, let to {
                 DriveGuideScreen(drive: result, to: to, avoid: avoidChoices, licence: statedLicence, closures: avoided).environmentObject(model)
@@ -140,6 +163,14 @@ struct DriveScreen: View {
             }
         }
         fuelSection(drive)
+        if let from, let to {
+            Section {
+                NavigationLink("Park, then walk the rest") {
+                    DriveWalkScreen(from: from, to: to, avoid: avoidChoices, licence: statedLicence).environmentObject(model)
+                }
+                .accessibilityIdentifier("driveWalkLink")
+            }
+        }
         if to != nil { parkingSection(drive) }
         if let rules, !rules.reminders.isEmpty || !rules.bannedAreas.isEmpty {
             Section("Your licence") {
@@ -168,6 +199,7 @@ struct DriveScreen: View {
         var avoid: [String: String] = [:]
         if avoidTolls { avoid["toll"] = "avoid" }
         if avoidMotorways { avoid["motorway"] = "avoid" }
+        if avoidUnsealed { avoid["unsealed"] = "avoid" }
         return avoid
     }
 

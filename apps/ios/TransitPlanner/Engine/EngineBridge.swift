@@ -139,6 +139,16 @@ final class EngineBridge: @unchecked Sendable {
         try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadWaterGrid", data, extra: []))
     }
     func routeBoat(_ request: BoatRequest) async throws -> BoatResult { try await call("routeBoat", request) }
+    func loadCarParks(_ data: Data) async throws -> RoadGraphLoad {
+        try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadCarParks", data, extra: []))
+    }
+    func driveThenWalk(_ request: DriveWalkRequest) async throws -> DriveWalkResult { try await call("driveThenWalk", request) }
+    func loadRoadTiles(_ data: Data) async throws -> RoadGraphLoad {
+        try Self.decode(RoadGraphLoad.self, from: await invokeWithBytes("loadRoadTiles", data, extra: []))
+    }
+    func roadTiles(_ request: RoadTilesRequest) async throws -> RoadTilesPlan { try await call("roadTiles", request) }
+    func routeSail(_ request: SailRequest) async throws -> SailResult { try await call("routeSail", request) }
+    func compareDrive(_ request: CompareRequest) async throws -> CompareResult { try await call("compareDrive", request) }
     func routeCycle(_ request: CycleRequest) async throws -> CycleResult { try await call("routeCycle", request) }
     func routeDrive(_ request: DriveRequest) async throws -> DriveResult { try await call("routeDrive", request) }
     func tollRequest(_ request: TollRequest) async throws -> TollBody { try await call("tollRequest", request) }

@@ -9,6 +9,7 @@ import { estimateJourneyFare, estimatePartyFare, formatFare, type PartyCounts, t
 import { MapView } from './components/MapView';
 import { PlaceInput } from './components/PlaceInput';
 import { PartyPicker } from './components/PartyPicker';
+import { CompareDrive } from './components/CompareDrive';
 import { MultiStopPanel } from './components/MultiStopPanel';
 import {
   MODE_STYLE, addSavedTrip, emptySavedTrips, findSameRoute, loadSavedTrips, persistSavedTrips, removeSavedTrip, renameSavedTrip, replanQuery,
@@ -428,7 +429,7 @@ export function App() {
     <div className="app">
       <aside>
         <h1>Sydney Transit Planner</h1>
-        <p className="status"><a href="/data.html">Browse the timetable data</a> · <a href="/boat.html">Plan a boat route</a></p>
+        <p className="status"><a href="/data.html">Browse the timetable data</a> · <a href="/boat.html">Plan a boat route</a> · <a href="/drive.html">Plan a drive</a> · <a href="/cycle.html">Plan a ride</a></p>
         <div className="modeswitch" role="group" aria-label="Trip type">
           <button type="button" className={tripMode === 'single' ? 'on' : ''} aria-pressed={tripMode === 'single'} onClick={() => { setTripMode('single'); setMultiHop(null); }}>One destination</button>
           <button type="button" className={tripMode === 'multi' ? 'on' : ''} aria-pressed={tripMode === 'multi'} onClick={() => setTripMode('multi')}>Several stops</button>
@@ -502,6 +503,9 @@ export function App() {
                 <p className="status fare" title={fares[i]!.tableId}>
                   Estimated Opal fare {formatFare(fares[i]!)}{fares[i]!.capped ? ' (daily cap)' : ''}{fares[i]!.weeklyCapped ? ' (weekly cap)' : ''}. {fares[i]!.notes.slice(1).join(' ')} Based on the {fares[i]!.tableId.replace('nsw-opal-', '')} price list.
                 </p>
+              )}
+              {i === picked && fares[i] && fares[i]!.complete && fares[i]!.parts.length > 0 && (
+                <CompareDrive opalCents={partyFares[i] ? partyFares[i]!.expectedCents + partyFares[i]!.airportFeeCents : fares[i]!.expectedCents + fares[i]!.airportFeeCents} />
               )}
               {i === picked && fares[i] && !fares[i]!.complete && (
                 <p className="status fare">

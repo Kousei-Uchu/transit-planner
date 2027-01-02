@@ -16,6 +16,11 @@ const binaryFile = process.env.TIMETABLE_BIN ?? resolve(here, '../../data/timeta
 /** The boating water file (npm run build-watergrid), for boat.html. */
 const waterGridFile = resolve(here, '../../data/watergrid.bin');
 
+/** The road graph (npm run build-roadgraph) and car parks (npm run extract-osm), for drive.html. */
+const roadGraphFile = process.env.ROADGRAPH_BIN ?? resolve(here, '../../data/roadgraph.bin');
+const carParksFile = resolve(here, '../../data/carparks.json');
+const cycleGraphFile = resolve(here, '../../data/cyclegraph.bin');
+
 function serve(server: import('vite').ViteDevServer, url: string, file: string, type: string, missing: string): void {
   server.middlewares.use(url, (_req, res) => {
     if (!existsSync(file)) {
@@ -38,6 +43,9 @@ function timetablePlugin(): Plugin {
       serve(server, '/timetable.shapes.json', shapesFile, 'application/json', 'No route shapes (optional). Recompile with npm run compile-gtfs to create them.');
       serve(server, '/walkgraph.bin', walkGraphFile, 'application/octet-stream', 'walkgraph.bin not found (optional). Run: npm run build-walkgraph');
       serve(server, '/watergrid.bin', waterGridFile, 'application/octet-stream', 'watergrid.bin not found (optional). Run: npm run build-watergrid');
+      serve(server, '/roadgraph.bin', roadGraphFile, 'application/octet-stream', 'roadgraph.bin not found. Run: npm run build-roadgraph');
+      serve(server, '/cyclegraph.bin', cycleGraphFile, 'application/octet-stream', 'cyclegraph.bin not found. Run: npm run build-cyclegraph');
+      serve(server, '/carparks.json', carParksFile, 'application/json', 'carparks.json not found (optional). Run: npm run extract-osm');
       serve(server, '/timetable.bin', binaryFile, 'application/octet-stream', 'timetable.bin not found (optional). Run: npm run pack-timetable');
     },
     writeBundle(options) {
@@ -45,6 +53,12 @@ function timetablePlugin(): Plugin {
         const dir = options.dir ?? resolve(here, 'dist');
         mkdirSync(dir, { recursive: true });
         copyFileSync(waterGridFile, resolve(dir, 'watergrid.bin'));
+      }
+      for (const [file, name] of [[roadGraphFile, 'roadgraph.bin'], [carParksFile, 'carparks.json'], [cycleGraphFile, 'cyclegraph.bin']] as const) {
+        if (!existsSync(file)) continue;
+        const dir = options.dir ?? resolve(here, 'dist');
+        mkdirSync(dir, { recursive: true });
+        copyFileSync(file, resolve(dir, name));
       }
       if (existsSync(walkGraphFile)) {
         const dir = options.dir ?? resolve(here, 'dist');
@@ -84,6 +98,8 @@ function liveProxyPlugin(): Plugin {
       const wanted = serverEnv.DEV_PROXY !== '0' && !serverEnv.VITE_LIVE_URL;
       const haveSource = Boolean(serverEnv.TFNSW_API_KEY || serverEnv.FIXTURE_FILE || serverEnv.ALERTS_FIXTURE_FILE || serverEnv.VEHICLES_FIXTURE_FILE);
       enabled = wanted && haveSource;
+      // Toll prices and car parks (v206) spend the key, so they need their own switch.
+      if (enabled && serverEnv.TFNSW_ROADS === 'on' && serverEnv.TFNSW_API_KEY) process.env.VITE_ROADS_URL = process.env.VITE_ROADS_URL || '/api';
       if (enabled) {
         // Read by Vite when it builds import.meta.env for the page (the page reads relative addresses against its own origin).
         process.env.VITE_LIVE_URL = '/api/delays';
@@ -98,14 +114,14 @@ function liveProxyPlugin(): Plugin {
         return;
       }
       const proxyDir = resolve(here, '../proxy/src');
-      const { depsFromEnv } = (await server.ssrLoadModule(resolve(proxyDir, 'env.ts'))) as typeof import('../proxy/src/env');
+      const { depsFromEnv, roadsFromEnv } = (await server.ssrLoadModule(resolve(proxyDir, 'env.ts'))) as typeof import('../proxy/src/env');
       const { createProxyMiddleware } = (await server.ssrLoadModule(resolve(proxyDir, 'middleware.ts'))) as typeof import('../proxy/src/middleware');
       const deps = depsFromEnv(serverEnv);
       if ('error' in deps) {
         server.config.logger.warn(`  live proxy: ${deps.error}`);
         return;
       }
-      server.middlewares.use('/api', createProxyMiddleware(deps));
+      server.middlewares.use('/api', createProxyMiddleware(deps, roadsFromEnv(serverEnv)));
       const fixtures = serverEnv.FIXTURE_FILE || serverEnv.ALERTS_FIXTURE_FILE || serverEnv.VEHICLES_FIXTURE_FILE;
       server.config.logger.info(`  live proxy: on at /api/delays, /api/alerts and /api/vehicles (${fixtures ? 'fixture files, no key used' : 'Transport for NSW, key from the server environment'})`);
     },
@@ -115,7 +131,7 @@ function liveProxyPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), timetablePlugin(), liveProxyPlugin()],
   worker: { format: 'es' },
-  // Three pages: the planner (index.html), the data browser (data.html) and boating (boat.html).
-  build: { rollupOptions: { input: { main: resolve(here, 'index.html'), data: resolve(here, 'data.html'), boat: resolve(here, 'boat.html') } } },
+  // Five pages (the fifth is cycling, cycle.html): the planner (index.html), the data browser (data.html), boating (boat.html) and driving (drive.html).
+  build: { rollupOptions: { input: { main: resolve(here, 'index.html'), data: resolve(here, 'data.html'), boat: resolve(here, 'boat.html'), drive: resolve(here, 'drive.html'), cycle: resolve(here, 'cycle.html') } } },
   server: { host: '127.0.0.1', port: 5173 },
 });

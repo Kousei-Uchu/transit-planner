@@ -27,6 +27,8 @@ Output: Opal fare (for the whole party, v117) against fuel plus tolls, which is 
 
 **Built in v147, logic only:** `packages/app-core/src/tripCost.ts`. Fuel and tolls only by default, running costs as an option (the proposed answer to question 2). Fuel use and price are typed; no table or live price.
 
+**Screens in v199:** Compare with driving under a journey, web and iPhone. One way; fuel use, price, tolls and parking typed; the iPhone fills in the distance from the drive planner. Toll pricing is not fetched here yet.
+
 ## 3. Open questions
 
 1. Where does fuel use come from (a bundled table of makes and models, or typed)?

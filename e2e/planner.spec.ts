@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { FROM, STOP1, STOP2, plan, pickPlace, setWhen } from './helpers';
@@ -143,3 +144,68 @@ test.describe('data browser', () => {
   });
 });
 
+
+test('Opal against driving: typed figures give a verdict under the selected journey', async ({ page }) => {
+  await plan(page);
+  await page.getByText('Compare with driving').click();
+  await page.getByLabel('Driving distance (km)').fill('30');
+  await page.getByLabel('Fuel use (L per 100 km)').fill('8');
+  await page.getByLabel('Fuel price (cents per litre)').fill('200');
+  await expect(page.getByText(/(cheaper by \$|Both cost the same)/)).toBeVisible();
+  await expect(page.getByText('No tolls were entered, so none are counted.')).toBeVisible();
+});
+
+test('driving page: a drive, then park and walk, on a two-road test network', async ({ page, context }) => {
+  // e2e/road.fixture.bin is one street, "Test Street", running east to west across the middle of the map.
+  await context.route('**/roadgraph.bin', (r) => r.fulfill({ path: resolve(__dirname, 'road.fixture.bin'), contentType: 'application/octet-stream' }));
+  await context.route('**/walkgraph.bin', (r) => r.fulfill({ status: 404 }));
+  await context.route('**/carparks.json', (r) => r.fulfill({ json: { formatVersion: 1, parks: [{ name: 'Test Car Park', lat: -33.87, lon: 151.214 }] } }));
+  await context.route('**/tile.openstreetmap.org/**', (r) => r.abort());
+  await page.goto('/drive.html');
+  const map = page.locator('.map');
+  const box = (await map.boundingBox())!;
+  // The map is centred on the middle of the road at zoom 13, about 16 m to a pixel.
+  await map.click({ position: { x: box.width / 2 - 70, y: box.height / 2 } });
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('Point on map');
+  await map.click({ position: { x: box.width / 2 + 70, y: box.height / 2 } });
+  await page.getByLabel('Avoid motorways').check();
+  await page.getByLabel('Avoid unsealed roads').check();
+  await page.getByRole('button', { name: 'Plan drive' }).click();
+  await expect(page.getByRole('region', { name: 'Route' })).toContainText('About');
+  await page.getByRole('button', { name: 'Park, then walk the rest' }).click();
+  await expect(page.getByRole('button', { name: /Test Car Park: \d+ min/ })).toBeVisible();
+});
+
+test('cycling page: plans a ride on a one-path test network', async ({ page, context }) => {
+  await context.route('**/cyclegraph.bin', (r) => r.fulfill({ path: resolve(__dirname, 'cycle.fixture.bin'), contentType: 'application/octet-stream' }));
+  await context.route('**/tile.openstreetmap.org/**', (r) => r.abort());
+  await page.goto('/cycle.html');
+  const map = page.locator('.map');
+  const box = (await map.boundingBox())!;
+  await map.click({ position: { x: box.width / 2 - 70, y: box.height / 2 } });
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('Point on map');
+  await map.click({ position: { x: box.width / 2 + 70, y: box.height / 2 } });
+  await page.getByRole('button', { name: 'Plan ride' }).click();
+  await expect(page.getByRole('region', { name: 'Ride' })).toContainText('About');
+});
+
+test('driving page: toll price and Park&Ride through a faked proxy', async ({ page, context }) => {
+  await context.route('**/roadgraph.bin', (r) => r.fulfill({ path: resolve(__dirname, 'toll.fixture.bin'), contentType: 'application/octet-stream' }));
+  await context.route('**/carparks.json', (r) => r.fulfill({ status: 404 }));
+  await context.route('**/walkgraph.bin', (r) => r.fulfill({ status: 404 }));
+  await context.route('**/tile.openstreetmap.org/**', (r) => r.abort());
+  await context.route('**/api/toll', (r) => r.fulfill({ json: {} }));
+  await context.route('**/api/carpark', (r) => r.fulfill({ json: { '1': 'Test Station' } }));
+  await context.route('**/api/carpark?facility=1', (r) => r.fulfill({ json: { facility_id: '1', facility_name: 'Test Station', spots: '50', occupancy: { total: '20' }, location: { latitude: '-33.87', longitude: '151.214' } } }));
+  await page.goto('/drive.html');
+  const map = page.locator('.map');
+  const box = (await map.boundingBox())!;
+  await map.click({ position: { x: box.width / 2 - 70, y: box.height / 2 } });
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('Point on map');
+  await map.click({ position: { x: box.width / 2 + 70, y: box.height / 2 } });
+  await page.getByRole('button', { name: 'Plan drive' }).click();
+  await page.getByRole('button', { name: 'Price the tolls' }).click();
+  await expect(page.getByText(/No toll price came back|Tolls leaving now/)).toBeVisible();
+  await page.getByRole('button', { name: 'Find Park&Ride near the destination' }).click();
+  await expect(page.getByText('Test Station: 30 spaces free')).toBeVisible();
+});

@@ -19,6 +19,12 @@ import { startBoatGuide, stepBoatGuide, type BoatGuide, type BoatGuideView } fro
 import { parkingOptions, parseCarPark, type CarPark } from '@transit/app-core/src/parking';
 import { nearestCycleNode, routeCycle } from '@transit/app-core/src/cycleRoute';
 import { DEFAULT_CYCLE_PROFILE } from '@transit/app-core/src/cycling';
+import { planSailTrip, type SailTrip } from '@transit/app-core/src/sailRoute';
+import { planRoadTiles, type RoadTilePlan } from '@transit/app-core/src/roadTiles';
+import { overpassToOsm, type OverpassElement } from '@transit/app-core/src/overpass';
+import { buildCompactRoadGraph } from '@transit/app-core/src/compactRoad';
+import { nearbyCarParks, PARK_WALK, type OsmCarPark } from '@transit/app-core/src/driveWalk';
+import { compareOpalToCar, comparisonHeadline, type CostComparison } from '@transit/app-core/src/tripCost';
 import { decodeWaterFile, planBoat, type BoatPlan, type WaterFile } from '@transit/app-core/src/waterGrid';
 import { FUEL_TYPES, fuelRequestBody, readFuelReply, type FuelType } from '@transit/app-core/src/fuelCheck';
 import { NO_TOLL_REPLY, readDriveToll, tollCompareText, tollMatchBody, type DriveToll } from '@transit/app-core/src/driveToll';
@@ -59,6 +65,7 @@ import { INITIAL_GUIDE_STATE, guidableWalks, nextGuidableWalk, rerouteWalk, test
  * across the bridge.
  */
 export const BRIDGE_INTERFACE_VERSION = 1;
+const ROAD_ONLY: ReadonlySet<string> = new Set(['routeDrive', 'driveThenWalk', 'compareDrive', 'routeCycle', 'tollRequest', 'tollRead', 'parkingRead', 'roadTiles']);
 
 export type BridgeErrorCode = 'not-loaded' | 'bad-json' | 'bad-args' | 'unknown-method' | 'engine-error';
 export type BridgeReply<T> = { ok: true; result: T } | { ok: false; error: { code: BridgeErrorCode; message: string } };
@@ -177,10 +184,15 @@ export interface Bridge {
   loadShapes(bytes: Uint8Array): string;
   /** `watergrid.bin` (v189). `routeBoat` {from, to, cruiseKnots, draughtM, fuelLitresPerHour?} then replies with a `BoatPlan` plus `made`. */
   /**
+   * v199: `routeSail` {from, to, windFromDeg, windKnots, lwlM, draughtM, motorKnots?} replies with a `SailTrip`; `compareDrive` sets an Opal fare against driving.
    * v198: `boatGuideStart` {path} guides a route from `routeBoat`; `boatGuideStep` {nowMs, cruiseKnots, lat?, lon?, accuracyM?,
    * speedMps?, courseDeg?} gives a `BoatGuideView` (no lat and lon: the last position is projected forward); `boatGuideStop` {} ends it.
    */
   loadWaterGrid(bytes: Uint8Array): string;
+  /** `carparks.json` (v200). `driveThenWalk` {from, to, licence?, avoid?, stations?} then lists car parks near `to`, quickest trip first. */
+  loadCarParks(bytes: Uint8Array): string;
+  /** `{"tiles": [Overpass replies]}` for the pieces `roadTiles` {from, to} asked for (v213). Replaces the road graph. */
+  loadRoadTiles(bytes: Uint8Array): string;
 }
 
 /** One service alert on a stop or route page of the data browser, ready to show (v134). */
@@ -317,6 +329,14 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PASSENGERS: readonly string[] = ['adult', 'child', 'concession', 'gold'];
 
 /** A fare estimate with its display text ("$5.38" or "$4.33 to $5.38") so the phone does not format money itself. */
+export interface DriveWalkOption extends OsmCarPark {
+  driveSec: number; driveM: number; tolledM: number; walkSec: number; walkM: number; parkSec: number; totalSec: number;
+  walkEstimated: boolean;
+  drivePath: { lat: number; lon: number }[];
+  walkPath: { lat: number; lon: number }[];
+}
+export interface DriveWalk { found: boolean; reason?: 'no-car-park' | 'no-route'; options: DriveWalkOption[] }
+
 export type BridgeFare = FareEstimate & { display: string; /** Present when the plan asked for a `party`: the total for everyone (v117). */ party?: PartyFare & { label: string } };
 
 function optionalCents(value: unknown, what: string): number | undefined {
@@ -404,6 +424,7 @@ export function createBridge(): Bridge {
   let roadGraph: CompactRoadGraph | undefined;
   let cycleGraph: CompactRoadGraph | undefined;
   let waterFile: WaterFile | undefined;
+  let carParks: OsmCarPark[] = [];
   let boatGuide: BoatGuide | undefined;
   /** The last drive planned, and the one being guided (v175). */
   let lastDrive: { graph: CompactRoadGraph; route: CompactRoute; steps: DriveStep[] } | undefined;
@@ -644,6 +665,53 @@ export function createBridge(): Bridge {
       });
       return { ...plan, made: waterFile!.made };
     },
+    routeSail: (a): SailTrip & { made: string; motorMinutes?: number } => {
+      need(waterFile !== undefined, 'routeSail: call loadWaterGrid first');
+      need(isPoint(a.from) && isPoint(a.to), 'routeSail: from and to need numeric lat and lon');
+      const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+      need(Number.isFinite(a.windFromDeg) && Number.isFinite(a.windKnots) && (a.windKnots as number) >= 0, 'routeSail: needs windFromDeg and windKnots');
+      need(positive(a.lwlM) && positive(a.draughtM), 'routeSail: lwlM and draughtM must be more than 0');
+      need(a.motorKnots === undefined || positive(a.motorKnots), 'routeSail: motorKnots must be more than 0');
+      const from = a.from as { lat: number; lon: number }, to = a.to as { lat: number; lon: number };
+      const trip = planSailTrip(waterFile!, from, to, { windFromDeg: a.windFromDeg as number, windKnots: a.windKnots as number, lwlM: a.lwlM as number, draughtM: a.draughtM as number });
+      // Motoring the same trip, by the motor planner, so the two times can be set side by side.
+      const motor = a.motorKnots === undefined ? undefined : planBoat(waterFile!, from, to, { cruiseKnots: a.motorKnots as number, draughtM: a.draughtM as number });
+      return { ...trip, made: waterFile!.made, ...(motor?.found ? { motorMinutes: motor.minutes } : {}) };
+    },
+    roadTiles: (a): RoadTilePlan => {
+      need(isPoint(a.from) && isPoint(a.to), 'roadTiles: from and to need numeric lat and lon');
+      return planRoadTiles(a.from as { lat: number; lon: number }, a.to as { lat: number; lon: number });
+    },
+    driveThenWalk: (a, e): DriveWalk => {
+      need(roadGraph !== undefined, 'driveThenWalk: call loadRoadGraph first');
+      need(isPoint(a.from) && isPoint(a.to), 'driveThenWalk: from and to need numeric lat and lon');
+      need(a.stations === undefined || (Array.isArray(a.stations) && a.stations.every(isPoint)), 'driveThenWalk: stations must be a list of points');
+      const to = a.to as { lat: number; lon: number };
+      const stations = ((a.stations ?? []) as OsmCarPark[]).map((s) => ({ ...s, station: true }));
+      const near = nearbyCarParks([...stations, ...carParks], to);
+      if (near.length === 0) return { found: false, reason: 'no-car-park', options: [] };
+      const options = near.flatMap((park): DriveWalkOption[] => {
+        const drive = methods.routeDrive!({ from: a.from, to: { lat: park.lat, lon: park.lon }, alternative: true, ...(a.licence !== undefined ? { licence: a.licence } : {}), ...(a.avoid !== undefined ? { avoid: a.avoid } : {}), ...(a.avoidAreas !== undefined ? { avoidAreas: a.avoidAreas } : {}), ...(a.preferStreets !== undefined ? { preferStreets: a.preferStreets } : {}) }, e) as BridgeDrive;
+        if (!drive.found) return [];
+        // A footpath route when the walking map has one, else 1.3 times the straight line, marked as an estimate.
+        const straight = Math.hypot((to.lat - park.lat) * 111_320, (to.lon - park.lon) * 111_320 * Math.cos((to.lat * Math.PI) / 180));
+        const routed = walkRouter?.walk({ lat: park.lat, lon: park.lon }, to, 3600);
+        const walkM = routed ? routed.distanceM : straight * 1.3;
+        const walkSec = walkM / (walkRouter?.speedMps ?? 1.3);
+        return [{ ...park, driveSec: drive.seconds, driveM: drive.metres, tolledM: drive.tolledMetres, walkSec, walkM, parkSec: PARK_WALK.parkSec, totalSec: drive.seconds + PARK_WALK.parkSec + walkSec, walkEstimated: !routed, drivePath: drive.path, walkPath: routed ? routed.path : [{ lat: park.lat, lon: park.lon }, to] }];
+      }).sort((x, y) => x.totalSec - y.totalSec);
+      return options.length ? { found: true, options } : { found: false, reason: 'no-route', options };
+    },
+    compareDrive: (a): CostComparison & { headline: string } => {
+      const amount = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+      need(amount(a.opalCents) && amount(a.km), 'compareDrive: needs opalCents and km');
+      need(amount(a.litresPer100km) && amount(a.fuelCentsPerLitre), 'compareDrive: needs litresPer100km and fuelCentsPerLitre');
+      need([a.tollsCents, a.parkingCents].every((v) => v === undefined || amount(v)), 'compareDrive: tollsCents and parkingCents must be 0 or more');
+      const c = compareOpalToCar(a.opalCents as number,
+        { km: a.km as number, ...(a.tollsCents !== undefined ? { tollsCents: a.tollsCents as number } : {}), ...(a.parkingCents !== undefined ? { parkingCents: a.parkingCents as number } : {}) },
+        { litresPer100km: a.litresPer100km as number, fuelCentsPerLitre: a.fuelCentsPerLitre as number });
+      return { ...c, headline: comparisonHeadline(c) };
+    },
     routeCycle: (a): BridgeCycle => {
       need(cycleGraph !== undefined, 'routeCycle: call loadCycleGraph first');
       need(isPoint(a.from) && isPoint(a.to), 'routeCycle: from and to need numeric lat and lon');
@@ -675,7 +743,13 @@ export function createBridge(): Bridge {
         need(strength === 'avoid' || strength === 'never', 'routeDrive: each avoid choice is "avoid" or "never"');
         set[id as 'toll' | 'motorway' | 'unsealed'] = strength as 'avoid' | 'never';
       }
+      // Areas to avoid and streets to prefer, chosen by the driver (v203).
+      const areas = a.avoidAreas ?? [], prefer = a.preferStreets ?? [];
+      need(Array.isArray(areas) && areas.every((x) => isPoint(x) && Number((x as unknown as Record<string, unknown>).radiusMetres) > 0 && ['avoid', 'never'].includes(String((x as unknown as Record<string, unknown>).strength))), 'routeDrive: each area needs lat, lon, radiusMetres and strength');
+      need(Array.isArray(prefer) && prefer.every((n) => typeof n === 'string'), 'routeDrive: preferStreets must be a list of names');
       const options: RoadOptions = {
+        ...((areas as unknown[]).length ? { avoidAreas: areas as NonNullable<RoadOptions['avoidAreas']> } : {}),
+        ...((prefer as unknown[]).length ? { preferStreets: prefer as string[] } : {}),
         drive: { ...NO_DRIVE_PREFS, set },
         turnCosts: DEFAULT_TURN_COSTS,
         tollFactor: DEFAULT_TOLL_FACTOR,
@@ -1275,6 +1349,24 @@ export function createBridge(): Bridge {
         return { bytes: bytes.length };
       });
     },
+    loadRoadTiles(bytes) {
+      return reply(() => {
+        const file = JSON.parse(utf8Decode(bytes)) as { tiles?: { elements?: OverpassElement[] }[] };
+        need(Array.isArray(file.tiles), 'loadRoadTiles: needs tiles');
+        const osm = overpassToOsm(file.tiles!.map((t) => t.elements ?? []));
+        need(osm.ways.length > 0, 'loadRoadTiles: no roads in these pieces');
+        roadGraph = buildCompactRoadGraph(osm);
+        return { bytes: bytes.length };
+      });
+    },
+    loadCarParks(bytes) {
+      return reply(() => {
+        const file = JSON.parse(utf8Decode(bytes)) as { formatVersion?: unknown; parks?: unknown };
+        need(file.formatVersion === 1 && Array.isArray(file.parks) && file.parks.every(isPoint), 'loadCarParks: not a car parks file');
+        carParks = file.parks as unknown as OsmCarPark[];
+        return { bytes: bytes.length };
+      });
+    },
     loadWaterGrid(bytes) {
       return reply(() => {
         waterFile = decodeWaterFile(bytes);
@@ -1312,8 +1404,9 @@ export function createBridge(): Bridge {
       }
       if (typeof args !== 'object' || args === null || Array.isArray(args)) return fail('bad-args', 'Arguments must be a JSON object');
       const e = engine;
-      if (!e) return fail('not-loaded', 'Call loadTimetable first');
-      return reply(() => fn(args as Record<string, unknown>, e));
+      // The road methods never read the timetable, so the web's drive page need not download it (v202).
+      if (!e && !ROAD_ONLY.has(method)) return fail('not-loaded', 'Call loadTimetable first');
+      return reply(() => fn(args as Record<string, unknown>, e!));
     },
   };
 }

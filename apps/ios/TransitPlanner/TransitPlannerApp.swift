@@ -14,7 +14,10 @@ struct TransitPlannerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack { PlannerView() }
+            NavigationStack {
+                // The screen tests were written for the form, so they still start there until they are moved over.
+                if CommandLine.arguments.contains("-uiTestingReset") && !CommandLine.arguments.contains("-showHome") { PlannerView() } else { HomeView() }
+            }
                 .modifier(UITestOverrides())
                 .environmentObject(model)
                 .task {

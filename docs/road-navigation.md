@@ -115,3 +115,9 @@ Sources, all *unverified*: TfNSW Park&Ride car park data (occupancy for station 
 
 - Rideshares: open question. Operators' APIs are partner-only as far as is known (*unverified*); the likely version is a deep link to the operator's app with the pickup and drop-off filled in, plus a time and cost comparison only if a public estimate exists.
 - Flights: the owner said "maybe even flights later". Nothing researched. Park it.
+
+**Built in v200 (M10f, iPhone only):** drive to a car park near the destination and walk. Up to four car parks within 1.2 km, 3 minutes to park (all proposed, untried). OpenStreetMap car parks marked private, permit or customers only are left out, as is kerbside parking. Not built: prices, booking links, hours, the web version. Walking guidance from the car park was added in v201.
+
+**Web (v202):** `drive.html` plans a drive and drive then walk with the same bridge calls as the iPhone. No guidance on the web.
+
+**v203:** areas to avoid (150 m, 300 m or 1 km on iPhone; 300 m on web; "avoid" or "never") and streets to prefer have screens.

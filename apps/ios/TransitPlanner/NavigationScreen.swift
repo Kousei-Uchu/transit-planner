@@ -104,9 +104,9 @@ struct NavigationScreen: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: FollowStyle.symbol(forStage: session.state?.stage))
                     .font(.title2)
-                    .foregroundStyle(toneColor)
+                    .foregroundStyle(.white)
                     .frame(width: 48, height: 48)
-                    .background(toneColor.opacity(0.14), in: Circle())
+                    .background(toneColor == Theme.brand ? Color.white.opacity(0.18) : toneColor, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     bannerText
@@ -115,23 +115,20 @@ struct NavigationScreen: View {
             }
             if let replan = session.state?.replan {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(replan.text, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                    Label(replan.text, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold))
                     Button {
                         Task {
                             await model.replan(from: replan.from, readyAtSec: replan.readyAtSec)
                             showSteps = true // the new journeys are picked from the Steps sheet
                         }
                     } label: { Text("Plan another way from \(replan.from.name ?? "here")") }
-                        .buttonStyle(PillButtonStyle(minHeight: 44))
+                        .buttonStyle(.bordered)
                         .disabled(model.lastQuery == nil)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(14)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.cardCorner, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 10, x: 0, y: 4)
-        .padding(.horizontal, Theme.gutter)
+        .navBanner()
         .padding(.top, 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("navBanner")
@@ -144,29 +141,31 @@ struct NavigationScreen: View {
         } else if let state = session.state, state.stage == "walking", let walk = session.walkView {
             // Turn by turn while walking: the instruction is the headline, the leg's own line sits under it.
             Text(WalkGuideStyle.headline(walk)).font(.system(.title3, design: .rounded).weight(.bold)).fixedSize(horizontal: false, vertical: true)
-            Text("\(WalkGuideStyle.remaining(walk)) \u{00B7} \(state.text)").font(.subheadline).foregroundStyle(.muted)
+            Text("\(WalkGuideStyle.remaining(walk)) \u{00B7} \(state.text)").font(.subheadline).opacity(0.85)
             if let risk = state.risk {
                 Text("\(risk.text) (\(FollowView.slack(risk.slackSec)))").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(risk.level == "missed" ? Color.red : risk.level == "tight" ? Color.orange : Color.green)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(risk.level == "missed" ? Color.red : risk.level == "tight" ? Color.brown : Color.green.opacity(0.55), in: Capsule())
             }
             if walk.status == "off_route" {
                 Button("Find a way back") { Task { await session.rerouteWalk() } }
-                    .buttonStyle(PillButtonStyle(minHeight: 44))
+                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("navWayBack")
             }
         } else if let state = session.state {
             Text(state.text).font(.system(.title3, design: .rounded).weight(.bold)).fixedSize(horizontal: false, vertical: true)
             if let risk = state.risk, state.stage == "waiting" || state.stage == "walking" {
                 Text("\(risk.text) (\(FollowView.slack(risk.slackSec)))").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(risk.level == "missed" ? Color.red : risk.level == "tight" ? Color.orange : Color.green)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(risk.level == "missed" ? Color.red : risk.level == "tight" ? Color.brown : Color.green.opacity(0.55), in: Capsule())
             }
         } else if session.location.denied && !session.pretend {
             Text("Location is off for this app. Turn it on in Settings, Privacy, Location Services, or open Steps and use Practice.")
                 .font(.subheadline)
         } else {
-            Text(session.location.problem ?? "Waiting for your position\u{2026}").font(.headline).foregroundStyle(.muted)
+            Text(session.location.problem ?? "Waiting for your position\u{2026}").font(.headline).opacity(0.85)
         }
-        if let error = session.error { Text(error).font(.footnote).foregroundStyle(.red) }
+        if let error = session.error { Text(error).font(.footnote.weight(.semibold)) }
     }
 
     // MARK: Bottom bar

@@ -39,7 +39,7 @@ struct JourneyView: View {
     private var live: LiveSummary? { liveIndex.flatMap { model.liveSummary(at: $0) } }
 
     var body: some View {
-        VStack(spacing: 0) {
+        GeometryReader { screen in
             Map(position: $camera) {
                 ForEach(geometry.lines) { line in
                     MapPolyline(coordinates: line.coords.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
@@ -63,26 +63,17 @@ struct JourneyView: View {
                 }
             }
             .mapStyle(.standard(pointsOfInterest: .excludingAll))
-            .frame(height: mapTall ? 340 : 140)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardCorner, style: .continuous))
-            .overlay(alignment: .bottomTrailing) {
-                Button { withAnimation(.snappy) { mapTall.toggle() } } label: {
-                    Image(systemName: mapTall ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.footnote.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .background(.regularMaterial, in: Circle())
-                }
-                .buttonStyle(.borderless)
-                .padding(4)
-                .accessibilityLabel(mapTall ? "Make the map smaller" : "Make the map bigger")
-                .accessibilityIdentifier("mapSizeButton")
-            }
-            .shadow(color: .black.opacity(0.10), radius: 8, x: 0, y: 3)
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 4)
-            .padding(.bottom, 2)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("journeyMap")
+            // The steps sit over the bottom of the map (v210). More than half the screen, so a swipe in the middle scrolls them.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
+            Button { withAnimation(.snappy) { mapTall.toggle() } } label: {
+                Capsule().fill(.secondary).frame(width: 44, height: 5).frame(maxWidth: .infinity, minHeight: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(mapTall ? "Make the map smaller" : "Make the map bigger")
+            .accessibilityIdentifier("mapSizeButton")
 
             List {
                 VStack(alignment: .leading, spacing: 8) {
@@ -96,31 +87,18 @@ struct JourneyView: View {
                                 .padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                         }
                         if fareOpen { Text(fare.longText).font(.footnote).foregroundStyle(.muted) }
+                        if fare.complete, let first = journey.legs.first, let last = journey.legs.last {
+                            NavigationLink("Compare with driving") {
+                                CompareDriveScreen(fare: fare, from: first.from, to: last.to).environmentObject(model)
+                            }
+                            .font(.footnote.weight(.semibold)).frame(minHeight: 44)
+                            .accessibilityIdentifier("compareDriveLink")
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
                 .cardRow()
-                if let liveIndex {
-                    HStack(spacing: 10) {
-                        Button { model.startNavigation(index: liveIndex) } label: {
-                            Label(model.isNavigating(index: liveIndex) ? "Resume" : "Follow", systemImage: "location.north.line.fill").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .accessibilityIdentifier("followButton")
-                        Button {
-                            Task { saveResult = await model.saveTrip(index: liveIndex) }
-                        } label: {
-                            Label("Save", systemImage: "bookmark").font(.headline).frame(maxWidth: .infinity, minHeight: 52)
-                                .background(Theme.brand.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.fieldCorner, style: .continuous))
-                                .foregroundStyle(Theme.brand)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Save this trip")
-                        .accessibilityIdentifier("saveTripButton")
-                    }
-                    .cardRow()
-                }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(journey.legs.enumerated()), id: \.offset) { index, leg in
                         LegRow(leg: leg, isLast: index == journey.legs.count - 1, live: live?.legs.first { $0.index == index },
@@ -159,8 +137,36 @@ struct JourneyView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
+            .contentMargins(.top, 0, for: .scrollContent)
+            .frame(height: screen.size.height * (mapTall ? 0.25 : 0.55))
+
+            if let liveIndex {
+                HStack(spacing: 10) {
+                    Button { model.startNavigation(index: liveIndex) } label: {
+                        Label(model.isNavigating(index: liveIndex) ? "Resume" : "Start", systemImage: "location.north.line.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityIdentifier("followButton")
+                    Button {
+                        Task { saveResult = await model.saveTrip(index: liveIndex) }
+                    } label: {
+                        Image(systemName: "bookmark").font(.title3).frame(width: 56, height: 52)
+                            .background(Theme.brand.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.fieldCorner, style: .continuous))
+                            .foregroundStyle(Theme.brand)
+                    }
+                    .accessibilityLabel("Save this trip")
+                    .accessibilityIdentifier("saveTripButton")
+                }
+                .padding(.horizontal, Theme.gutter)
+                .padding(.bottom, 6)
+            }
+            }
+            // Carried to the bottom edge, so no strip of map shows under the Start button.
+            .background {
+                UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous).fill(Theme.page).ignoresSafeArea(edges: .bottom)
+            }
+            }
         }
-        .background(Theme.page)
         .task(id: model.walkGraphLoaded) { legPaths = await model.legPaths(for: journey) }
         .task(id: model.planGeneration) { if let liveIndex { walks = await model.walkGuidable(index: liveIndex) } }
         .task(id: model.planGeneration) {

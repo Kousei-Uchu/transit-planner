@@ -189,9 +189,29 @@ final class PlannerModel: ObservableObject {
     private var roadGraphLoaded = false
     private var cycleGraphLoaded = false
     private var waterGridLoaded = false
+    private var carParksLoaded = false
+    /// Set when another screen planned a drive that guidance would now follow, so the driving screen plans its own again.
+    var driveReplaced = false
+    /// The squares of downloaded road data in use, empty when the built-in file is.
+    private var downloadedTiles: Set<String> = []
 
     /// Plans a boat route (v189). The water file is read on first use.
     func planBoat(_ request: BoatRequest) async throws -> BoatResult {
+        try await waterEngine().routeBoat(request)
+    }
+
+    /// Plans a sailing route (v199) on the same water file.
+    func planSail(_ request: SailRequest) async throws -> SailResult {
+        try await waterEngine().routeSail(request)
+    }
+
+    /// Opal against driving (v199).
+    func compareDrive(_ request: CompareRequest) async throws -> CompareResult {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        return try await engine.compareDrive(request)
+    }
+
+    private func waterEngine() async throws -> EngineBridge {
         guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
         if !waterGridLoaded {
             guard let url = Bundle.main.url(forResource: "watergrid", withExtension: "bin") else {
@@ -200,7 +220,7 @@ final class PlannerModel: ObservableObject {
             _ = try await engine.loadWaterGrid(Data(contentsOf: url, options: .mappedIfSafe))
             waterGridLoaded = true
         }
-        return try await engine.routeBoat(request)
+        return engine
     }
 
     /// Live boat guidance (v198) on a route from `planBoat`.
@@ -230,7 +250,50 @@ final class PlannerModel: ObservableObject {
     }
 
     /// Plans a drive (v173). The road graph is large, so it is read the first time a drive is asked for, not at launch.
+    /// Drive then walk (v200). The road graph is read by `planDrive`, so a first plan has already loaded it.
+    func driveThenWalk(_ request: DriveWalkRequest) async throws -> DriveWalkResult {
+        let engine = try await roadEngine()
+        // Optional: without carparks.json only station car parks are offered.
+        if !carParksLoaded, let url = Bundle.main.url(forResource: "carparks", withExtension: "json") {
+            _ = try await engine.loadCarParks(Data(contentsOf: url))
+            carParksLoaded = true
+        }
+        var request = request
+        let saved = DrivePlaces.load()
+        if !saved.areas.isEmpty { request.avoidAreas = saved.areas }
+        if !saved.streets.isEmpty { request.preferStreets = saved.streets }
+        return try await engine.driveThenWalk(request)
+    }
+
     func planDrive(_ request: DriveRequest) async throws -> DriveResult {
+        var request = request
+        let saved = DrivePlaces.load()
+        if !saved.areas.isEmpty { request.avoidAreas = saved.areas }
+        if !saved.streets.isEmpty { request.preferStreets = saved.streets }
+        // Downloaded roads stay in use while both ends are on them, so rerouting works; otherwise the built-in ones return.
+        if !downloadedTiles.isEmpty, !(covers(request.from) && covers(request.to)) {
+            downloadedTiles = []
+            roadGraphLoaded = false
+        }
+        return try await roadEngine().routeDrive(request)
+    }
+
+    /// Fetches and builds the roads for a drive the built-in file does not reach (v213).
+    func downloadRoads(from: DriveRequest.Point, to: DriveRequest.Point, progress: @escaping (Int, Int) -> Void) async throws {
+        guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
+        let plan = try await engine.roadTiles(RoadTilesRequest(from: from, to: to))
+        guard plan.found, let tiles = plan.tiles else { throw RoadDownload.Failed(errorDescription: "That is too far to download. About 300 km is the most.") }
+        let data = try await RoadDownload.fetch(tiles, progress: progress)
+        _ = try await engine.loadRoadTiles(data)
+        roadGraphLoaded = true
+        downloadedTiles = Set(tiles.map { $0.key.split(separator: "_").prefix(2).joined(separator: "_") })
+    }
+
+    private func covers(_ p: DriveRequest.Point) -> Bool {
+        downloadedTiles.contains("\(Int((p.lat * 10).rounded(.down)))_\(Int((p.lon * 10).rounded(.down)))")
+    }
+
+    private func roadEngine() async throws -> EngineBridge {
         guard let engine else { throw BridgeError.scriptMissing("engine-bridge.js") }
         if !roadGraphLoaded {
             guard let url = Bundle.main.url(forResource: "roadgraph", withExtension: "bin") else {
@@ -239,7 +302,7 @@ final class PlannerModel: ObservableObject {
             _ = try await engine.loadRoadGraph(Data(contentsOf: url, options: .mappedIfSafe))
             roadGraphLoaded = true
         }
-        return try await engine.routeDrive(request)
+        return engine
     }
 
     // Driving guidance (v176): follows the last drive planned.

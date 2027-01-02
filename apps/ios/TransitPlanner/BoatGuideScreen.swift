@@ -9,10 +9,13 @@ struct BoatGuideScreen: View {
     @State private var route: BoatResult
     /// What the route was planned with, so a new one uses the same boat and destination.
     private let asked: BoatRequest
+    /// Set when the route is a sail (v203): a new one is then planned with the same wind and boat.
+    private let sail: SailRequest?
 
-    init(route: BoatResult, asked: BoatRequest) {
+    init(route: BoatResult, asked: BoatRequest, sail: SailRequest? = nil) {
         _route = State(initialValue: route)
         self.asked = asked
+        self.sail = sail
     }
 
     @State private var view: BoatGuideView?
@@ -139,7 +142,13 @@ struct BoatGuideScreen: View {
         var request = asked
         request.from = .init(lat: fix.lat, lon: fix.lon)
         do {
-            let next = try await model.planBoat(request)
+            let next: BoatResult
+            if var again = sail {
+                again.from = request.from
+                next = try await model.planSail(again).asRoute
+            } else {
+                next = try await model.planBoat(request)
+            }
             guard next.found, let path = next.path else {
                 note = "No new route found from here. Keeping the old one."
                 return

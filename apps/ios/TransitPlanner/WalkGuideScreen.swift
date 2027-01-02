@@ -1,5 +1,6 @@
 import AudioToolbox
 import AVFoundation
+import MapKit
 import SwiftUI
 
 /// What the screen shows and does for one `WalkGuideView`. Pure, so it can be unit-tested without a phone.
@@ -130,25 +131,71 @@ struct WalkGuideScreen: View {
     @State private var testAccuracy = 5.0
     @State private var testClock = 0.0
     @State private var nextWalk: WalkGuidable.Walk?
+    @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
+    @State private var following = true
+    @State private var course = 0.0
+    @State private var showOptions = false
 
     var body: some View {
-        List {
-            guideCard.card().cardRow()
-            if let view, view.offerReroute {
-                Button { Task { await reroute() } } label: { Label("Find a way back", systemImage: "arrow.uturn.backward") }
-                    .buttonStyle(PrimaryButtonStyle()).cardRow()
+        Map(position: $camera) {
+            if let path = started?.path {
+                MapPolyline(coordinates: path.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+                    .stroke(Theme.brand, style: StrokeStyle(lineWidth: 6, lineCap: .round, dash: [2, 9]))
             }
-            if let view, view.status == "arrived", let nextWalk {
+            Marker(walk.to.name, coordinate: CLLocationCoordinate2D(latitude: walk.to.lat, longitude: walk.to.lon))
+            UserAnnotation()
+        }
+        .mapControls { MapCompass() }
+        .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { _ in following = false })
+        .safeAreaInset(edge: .top) {
+            VStack(spacing: 8) {
+                guideCard.navBanner()
+                if let view, view.offerReroute {
+                Button { Task { await reroute() } } label: { Label("Find a way back", systemImage: "arrow.uturn.backward") }
+                    .buttonStyle(PrimaryButtonStyle()).padding(.horizontal, 8)
+                }
+                if let view, view.status == "arrived", let nextWalk {
                 Button {
                     walk = nextWalk; self.nextWalk = nil
                     Task { await begin() }
                 } label: { Label("Next walk: \(Int(nextWalk.distanceM.rounded())) m to \(nextWalk.to.name)", systemImage: "figure.walk") }
-                    .buttonStyle(PrimaryButtonStyle()).cardRow()
+                    .buttonStyle(PrimaryButtonStyle()).padding(.horizontal, 8)
+                }
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            NavBar(speak: $speak, following: following, recentre: {
+                following = true
+                if let fix = location.fix { follow(fix) }
+            }, muted: { speaker.stop() }) {
+                Button("Walk options", systemImage: "slider.horizontal.3") { showOptions = true }.frame(minHeight: 52)
+            }
+        }
+        .sheet(isPresented: $showOptions) { options.presentationDetents([.medium, .large]) }
+        .toolbar(.hidden, for: .navigationBar)
+        .task { await begin() }
+        .onAppear { location.start(background: true); UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear {
+            location.stop(); speaker.stop(); UIApplication.shared.isIdleTimerDisabled = false
+            Task { await model.walkGuideStop() }
+        }
+        .onChange(of: location.fix) { _, fix in
+            guard !testing, let fix else { return }
+            follow(fix)
+            Task { await step(WalkGuideFix(lat: fix.lat, lon: fix.lon, accuracyM: fix.accuracyM, tSec: ProcessInfo.processInfo.systemUptime)) }
+        }
+    }
+
+    private func follow(_ fix: LocationFeed.Fix) {
+        if let heading = fix.courseDeg { course = heading }
+        if following { withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: course, nearest: 250) } }
+    }
+
+    private var options: some View {
+        NavigationStack {
+        List {
             SectionLabel(text: "Settings").cardRow(vertical: 2)
             VStack(alignment: .leading, spacing: 14) {
-                Toggle("Speak directions", isOn: $speak).tint(Theme.brand).onChange(of: speak) { _, on in if !on { speaker.stop() } }
-                Divider()
                 Picker("Crossing prompts", selection: $preset) {
                     Text("Standard").tag("standard"); Text("Quiet (haptic only)").tag("quiet"); Text("Cautious").tag("cautious")
                 }
@@ -175,17 +222,9 @@ struct WalkGuideScreen: View {
         .scrollContentBackground(.hidden)
         .background(Theme.page)
         .listStyle(.insetGrouped)
-        .navigationTitle("Walk")
+        .navigationTitle("Walk options")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await begin() }
-        .onAppear { location.start(background: true); UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear {
-            location.stop(); speaker.stop(); UIApplication.shared.isIdleTimerDisabled = false
-            Task { await model.walkGuideStop() }
-        }
-        .onChange(of: location.fix) { _, fix in
-            guard !testing, let fix else { return }
-            Task { await step(WalkGuideFix(lat: fix.lat, lon: fix.lon, accuracyM: fix.accuracyM, tSec: ProcessInfo.processInfo.systemUptime)) }
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showOptions = false } } }
         }
     }
 
@@ -195,25 +234,25 @@ struct WalkGuideScreen: View {
             HStack(alignment: .top, spacing: 14) {
                 Image(systemName: WalkGuideStyle.symbol(forStatus: view.status))
                     .font(.title2)
-                    .foregroundStyle(view.status == "off_route" ? Color.orange : view.status == "arrived" ? Color.green : Theme.brand)
+                    .foregroundStyle(.white)
                     .frame(width: 48, height: 48)
-                    .background((view.status == "off_route" ? Color.orange : view.status == "arrived" ? Color.green : Theme.brand).opacity(0.14), in: Circle())
+                    .background(Color.white.opacity(0.18), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(WalkGuideStyle.headline(view)).font(.system(.title3, design: .rounded).weight(.semibold))
-                    if let next = view.next, view.status == "on_route" { Text("In \(Int(next.distanceM.rounded())) m").font(.subheadline).foregroundStyle(.muted) }
-                    ProgressView(value: min(max(view.fraction, 0), 1)).tint(Theme.brand)
-                    Text(WalkGuideStyle.remaining(view)).font(.subheadline).foregroundStyle(.muted)
-                    if let keep = view.keepGoing, view.status == "on_route" { Text(keep).font(.footnote).foregroundStyle(.muted) }
+                    if let next = view.next, view.status == "on_route", next.distanceM >= 1 { Text("In \(Int(next.distanceM.rounded())) m").font(.subheadline).opacity(0.85) }
+                    ProgressView(value: min(max(view.fraction, 0), 1)).tint(.white)
+                    Text(WalkGuideStyle.remaining(view)).font(.subheadline).opacity(0.85)
+                    if let keep = view.keepGoing, view.status == "on_route" { Text(keep).font(.footnote).opacity(0.85) }
                 }
                 Spacer(minLength: 0)
             }
         } else if let error {
-            Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+            Label(error, systemImage: "exclamationmark.triangle.fill").frame(maxWidth: .infinity, alignment: .leading)
         } else if location.denied && !testing {
-            Text("Location is off for this app. Turn it on in Settings, Privacy, Location Services, or use the test control below.").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Location is off for this app. Turn it on in Settings, Privacy, Location Services, or use the test control in Walk options.").frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            HStack(spacing: 10) { ProgressView(); Text(started == nil ? "Finding the walk…" : "Waiting for your position…").foregroundStyle(.muted) }
+            HStack(spacing: 10) { ProgressView(); Text(started == nil ? "Finding the walk…" : "Waiting for your position…").opacity(0.85) }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -222,6 +261,11 @@ struct WalkGuideScreen: View {
         do {
             started = try await model.walkGuideStart(WalkGuideStartRequest(from: Point(lat: walk.from.lat, lon: walk.from.lon), to: Point(lat: walk.to.lat, lon: walk.to.lon), preset: preset, speedMps: nil))
             view = nil; error = nil; testPct = 0; testOffset = 0; testAccuracy = 5
+            // The position may have arrived before the walk was ready, and standing still sends no other (v212).
+            if !testing, let fix = location.fix {
+                follow(fix)
+                await step(WalkGuideFix(lat: fix.lat, lon: fix.lon, accuracyM: fix.accuracyM, tSec: ProcessInfo.processInfo.systemUptime))
+            }
         } catch { self.error = error.localizedDescription }
     }
 

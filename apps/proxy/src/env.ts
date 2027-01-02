@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { createRoadsDeps, type RoadsDeps } from './roads';
 import { createDeps, tfnswFetcher, type ProxyDeps } from './handler';
 
 /**
@@ -24,4 +25,9 @@ export function depsFromEnv(env: Record<string, string | undefined>): ProxyDeps 
   }
   if (!env.TFNSW_API_KEY) return { error: 'TFNSW_API_KEY is not set on the server.' };
   return createDeps(tfnswFetcher(env.TFNSW_API_KEY), config);
+}
+
+/** Toll prices and car parks (v206): only with TFNSW_ROADS=on and a key. */
+export function roadsFromEnv(env: Record<string, string | undefined>): RoadsDeps | undefined {
+  return env.TFNSW_ROADS === 'on' && env.TFNSW_API_KEY ? createRoadsDeps(env.TFNSW_API_KEY, env.ALLOWED_ORIGIN || '*') : undefined;
 }

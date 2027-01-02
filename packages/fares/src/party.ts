@@ -30,6 +30,8 @@ export interface PartyFare {
   expectedCents: number;
   highCents: number;
   uncertain: boolean;
+  /** Airport station access fees for everyone, on top of the fare and not part of `display` (v199). */
+  airportFeeCents: number;
   /** "$18.60", or "$15.20 to $18.60" when the distance puts the fare in two prices. */
   display: string;
   lines: PartyFareLine[];
@@ -62,6 +64,7 @@ export function estimatePartyFare(journey: Journey, options: Omit<FareOptions, '
   let low = 0;
   let expected = 0;
   let high = 0;
+  let airportFeeCents = 0;
   let incomplete = false;
   for (const passenger of PARTY_TYPES) {
     const count = party[passenger] ?? 0;
@@ -71,6 +74,7 @@ export function estimatePartyFare(journey: Journey, options: Omit<FareOptions, '
     low += est.lowCents * count;
     expected += est.expectedCents * count;
     high += est.highCents * count;
+    airportFeeCents += est.airportFeeCents * count;
     if (!est.complete) incomplete = true;
   }
   const uncertain = low !== high;
@@ -79,6 +83,7 @@ export function estimatePartyFare(journey: Journey, options: Omit<FareOptions, '
     lowCents: low,
     expectedCents: expected,
     highCents: high,
+    airportFeeCents,
     uncertain,
     display: uncertain ? `${formatCents(low)} to ${formatCents(high)}` : formatCents(expected),
     lines,

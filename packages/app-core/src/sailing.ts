@@ -142,14 +142,40 @@ export function planSailOnGrid(grid: WaterGrid, from: Cell, to: Cell, boat: Boat
   if (best <= 0) return undefined;
   const cellsN = grid.width * grid.height, stateN = cellsN * 16;
   const g = new Float64Array(stateN).fill(Infinity), prev = new Int32Array(stateN).fill(-1);
+  // A binary heap of [estimate, state]. A sorted list was far too slow on a real harbour (v199).
   const open: [number, number][] = [];
-  const push = (f: number, s: number) => { let k = open.length; while (k > 0 && open[k - 1]![0] < f) k--; open.splice(k, 0, [f, s]); };
+  const push = (f: number, s: number) => {
+    let i = open.length;
+    while (i > 0 && open[(i - 1) >> 1]![0] > f) { open[i] = open[(i - 1) >> 1]!; i = (i - 1) >> 1; }
+    open[i] = [f, s];
+  };
+  const pop = (): [number, number] => {
+    const top = open[0]!, last = open.pop()!;
+    if (open.length > 0) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= open.length) break;
+        if (c + 1 < open.length && open[c + 1]![0] < open[c]![0]) c++;
+        if (open[c]![0] >= last[0]) break;
+        open[i] = open[c]!;
+        i = c;
+      }
+      open[i] = last;
+    }
+    return top;
+  };
+  const done = new Uint8Array(stateN);
   const h = (x: number, y: number) => (Math.hypot(to.x - x, to.y - y) * grid.cellM) / best;
+  // The largest factor on the last move checked (marks passed on the wrong side).
+  let slow = 1;
   const clear = (ax: number, ay: number, bx: number, by: number) => {
+    slow = 1;
     const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 4));
     for (let i = 0; i <= steps; i++) {
       const x = Math.round(ax + ((bx - ax) * i) / steps), y = Math.round(ay + ((by - ay) * i) / steps);
       if (!inGrid(x, y) || blocked[y * grid.width + x] === 1) return false;
+      slow = Math.max(slow, options.slowCells?.[y * grid.width + x] ?? 1);
     }
     return true;
   };
@@ -157,7 +183,9 @@ export function planSailOnGrid(grid: WaterGrid, from: Cell, to: Cell, boat: Boat
   for (let d = 0; d < 16; d++) { const s = (from.y * grid.width + from.x) * 16 + d; g[s] = 0; push(h(from.x, from.y), s); }
   let end = -1;
   while (open.length > 0) {
-    const [, s] = open.pop()!;
+    const [, s] = pop();
+    if (done[s]) continue;
+    done[s] = 1;
     const cell = Math.floor(s / 16), d0 = s % 16, x = cell % grid.width, y = (cell - x) / grid.width;
     if (x === to.x && y === to.y) { end = s; break; }
     for (let d = 0; d < 16; d++) {
@@ -165,7 +193,7 @@ export function planSailOnGrid(grid: WaterGrid, from: Cell, to: Cell, boat: Boat
       const nx = x + MOVES[d]![0], ny = y + MOVES[d]![1];
       if (!inGrid(nx, ny) || blocked[ny * grid.width + nx] === 1 || !clear(x, y, nx, ny)) continue;
       const turned = cell !== from.y * grid.width + from.x && side[d] !== side[d0] ? penalty : 0;
-      const ns = (ny * grid.width + nx) * 16 + d, cost = g[s]! + (Math.hypot(MOVES[d]![0], MOVES[d]![1]) * grid.cellM) / speed[d]! + turned;
+      const ns = (ny * grid.width + nx) * 16 + d, cost = g[s]! + (slow * Math.hypot(MOVES[d]![0], MOVES[d]![1]) * grid.cellM) / speed[d]! + turned;
       if (cost < g[ns]!) { g[ns] = cost; prev[ns] = s; push(cost + h(nx, ny), ns); }
     }
   }
@@ -185,5 +213,6 @@ export function planSailOnGrid(grid: WaterGrid, from: Cell, to: Cell, boat: Boat
     if (last && Math.abs(last.headingDeg - hd) < 1e-6) last.metres += m;
     else legs.push({ headingDeg: hd, metres: m, knots: speed[d]! / KT });
   }
-  return { path, legs, turns, seconds: g[end]!, metres };
+  const seconds = legs.reduce((t, l) => t + l.metres / (l.knots * KT), turns * penalty);
+  return { path, legs, turns, seconds: options.slowCells ? seconds : g[end]!, metres };
 }

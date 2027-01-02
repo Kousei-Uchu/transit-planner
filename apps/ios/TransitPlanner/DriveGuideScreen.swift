@@ -13,9 +13,12 @@ struct DriveGuideScreen: View {
     let licence: String?
     /// Closed stretches to keep off when rerouting (v198).
     let closures: [[DriveRequest.Point]]
+    /// The walk that follows the drive, offered on arrival (v201).
+    let walkAfter: WalkGuidable.Walk?
 
-    init(drive: DriveResult, to: PlaceHit, avoid: [String: String], licence: String?, closures: [[DriveRequest.Point]] = []) {
+    init(drive: DriveResult, to: PlaceHit, avoid: [String: String], licence: String?, closures: [[DriveRequest.Point]] = [], walkAfter: WalkGuidable.Walk? = nil) {
         self.closures = closures
+        self.walkAfter = walkAfter
         _drive = State(initialValue: drive)
         self.to = to
         self.avoid = avoid
@@ -34,28 +37,22 @@ struct DriveGuideScreen: View {
     @State private var speak = true
     @State private var speaker = WalkSpeaker()
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
+    /// Off once the map is dragged, until Recentre (v208).
+    @State private var following = true
+    @State private var course = 0.0
 
+    /// A full-screen map, the next turn across the top, and arrival along the bottom (v208).
     var body: some View {
-        VStack(spacing: 0) {
-            card.padding()
-            Map(position: $camera) {
-                DriveRouteLine(drive: drive)
-                Marker(to.name, coordinate: CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon))
-                UserAnnotation()
-            }
-            .mapControls { MapUserLocationButton(); MapCompass() }
+        Map(position: $camera) {
+            DriveRouteLine(drive: drive)
+            Marker(to.name, coordinate: CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon))
+            UserAnnotation()
         }
-        .navigationTitle("Guidance")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    speak.toggle()
-                    if !speak { speaker.stop() }
-                } label: { Image(systemName: speak ? "speaker.wave.2" : "speaker.slash") }
-                    .accessibilityLabel(speak ? "Mute directions" : "Speak directions")
-            }
-        }
+        .mapControls { MapCompass() }
+        .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { _ in following = false })
+        .safeAreaInset(edge: .top) { banner }
+        .safeAreaInset(edge: .bottom) { arrivalBar }
+        .toolbar(.hidden, for: .navigationBar)
         .task { await begin() }
         .onAppear { location.start(background: true); UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
@@ -63,14 +60,17 @@ struct DriveGuideScreen: View {
             Task { await model.driveGuideStop() }
         }
         .onChange(of: location.fix) { _, fix in
-            if let fix { Task { await step(fix) } }
+            if let fix {
+                follow(fix)
+                Task { await step(fix) }
+            }
         }
     }
 
-    @ViewBuilder private var card: some View {
+    @ViewBuilder private var banner: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let problem {
-                Text(problem).foregroundStyle(.red)
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
             } else if location.denied {
                 Text("Location is off for this app. Turn it on in Settings, Privacy, Location Services.")
             } else if rerouting {
@@ -79,10 +79,26 @@ struct DriveGuideScreen: View {
                 status(view)
                 if rerouted, view.status != "arrived", (drive.tolledMetres ?? 0) > 0 { tollAhead }
             } else {
-                Text("Waiting for your position...").foregroundStyle(.secondary)
+                Text("Waiting for your position...")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .navBanner()
+    }
+
+    private var arrivalBar: some View {
+        NavBar(speak: $speak, following: following, recentre: {
+            following = true
+            if let fix = location.fix { follow(fix) }
+        }, muted: { speaker.stop() }) {
+            if let view, view.status != "arrived" { NavArrival(seconds: view.secondsLeft, metres: view.leftM) }
+        }
+    }
+
+    /// Looks ahead from behind the car. The last course is kept while stopped, and faster means further out.
+    private func follow(_ fix: LocationFeed.Fix) {
+        if let heading = fix.courseDeg { course = heading }
+        guard following else { return }
+        withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: course, nearest: 450) }
     }
 
     /// Asked for by a tap, as on the planning screen, because it sends the route to TfNSW.
@@ -93,7 +109,7 @@ struct DriveGuideScreen: View {
             Button(pricing ? "Getting toll price..." : "New route: get toll price") { Task { await price() } }
                 .buttonStyle(.bordered)
                 .disabled(pricing)
-            Text("Sends the new route to Transport for NSW.").font(.footnote).foregroundStyle(.secondary)
+            Text("Sends the new route to Transport for NSW.").font(.footnote)
         }
     }
 
@@ -114,27 +130,31 @@ struct DriveGuideScreen: View {
     @ViewBuilder private func status(_ view: DriveGuideView) -> some View {
         if view.status == "arrived" {
             Label("You have arrived.", systemImage: "flag.checkered").font(.title3.weight(.semibold))
+            if let walkAfter {
+                NavigationLink("Walk to \(walkAfter.to.name)") {
+                    WalkGuideScreen(walk: walkAfter, journeyIndex: -1).environmentObject(model)
+                }
+                .buttonStyle(.bordered)
+            }
         } else {
             if view.status == "joining" {
                 Text("You are not on the route yet.").font(.title3.weight(.semibold))
-                Button("Route from where I am") { Task { await reroute() } }.buttonStyle(.borderedProminent)
+                Button("Route from where I am") { Task { await reroute() } }.buttonStyle(.bordered)
             } else if view.status == "off_route" {
                 Text("You are off the route.").font(.title3.weight(.semibold))
             } else if let index = view.nextStep, let steps = drive.steps, steps.indices.contains(index) {
                 HStack(spacing: 12) {
-                    Image(systemName: DriveStyle.symbol(steps[index])).font(.title).frame(width: 36)
+                    Image(systemName: DriveStyle.symbol(steps[index])).font(.system(size: 44, weight: .bold)).frame(width: 56)
                     VStack(alignment: .leading) {
-                        Text(DriveStyle.distance(view.nextStepM ?? 0)).font(.title2.weight(.bold))
+                        Text(DriveStyle.distance(view.nextStepM ?? 0)).font(.timeStyle(.largeTitle))
                         Text(steps[index].text).font(.headline)
                     }
                 }
                 .accessibilityElement(children: .combine)
             }
             if let lanes = view.lanes { LaneStrip(lanes: lanes, label: view.laneText) }
-            Text("\(Int((view.secondsLeft / 60).rounded(.up))) min, \(DriveStyle.distance(view.leftM)) left")
-                .font(.subheadline).foregroundStyle(.secondary)
             if view.status == "poor_signal" {
-                Text("Weak position. Waiting for a better one.").font(.footnote).foregroundStyle(.secondary)
+                Text("Weak position. Waiting for a better one.").font(.footnote)
             }
         }
     }
@@ -149,7 +169,8 @@ struct DriveGuideScreen: View {
     }
 
     private func step(_ fix: LocationFeed.Fix) async {
-        guard started, !rerouting else { return }
+        // Arrival ends the drive. Coming back from the walk must not ask the stopped guide for more.
+        guard started, !rerouting, view?.status != "arrived" else { return }
         do {
             let next = try await model.driveGuideStep(DriveFix(
                 lat: fix.lat, lon: fix.lon, tSec: ProcessInfo.processInfo.systemUptime, accuracyM: fix.accuracyM, speedMps: fix.speedMps))
@@ -195,8 +216,8 @@ private struct LaneStrip: View {
                 }
                 .frame(minWidth: 36, minHeight: 36)
                 .padding(.horizontal, 4)
-                .foregroundStyle(lane.role == "recommended" ? Color.white : Color.primary)
-                .background(lane.role == "recommended" ? Color.blue : Color.gray.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
+                .foregroundStyle(lane.role == "recommended" ? Theme.brandDeep : Color.white)
+                .background(lane.role == "recommended" ? Color.white : Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
                 .opacity(lane.role == "avoid" || lane.role == "blocked" ? 0.4 : 1)
             }
         }

@@ -63,6 +63,13 @@ export function compareOpalToCar(opalCents: number, trip: DrivingTrip, car: CarC
 
 export const dollars = (cents: number): string => `$${(cents / 100).toFixed(2)}`;
 
+/** One line for the screens, so the web and the iPhone say the same thing (v199). */
+export function comparisonHeadline(c: CostComparison): string {
+  const both = `Opal ${dollars(c.opalCents)}, car ${dollars(c.car.totalCents)}`;
+  if (c.cheaper === 'same') return `Both cost the same. ${both}.`;
+  return `${c.cheaper === 'car' ? 'Driving' : 'Opal'} is cheaper by ${dollars(c.byCents)}. ${both}.`;
+}
+
 export interface RouteTolls {
   tollsCents: number;
   /** The top of the range when the price is not one figure; `tollsCents` is then the bottom. */

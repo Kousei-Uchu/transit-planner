@@ -135,3 +135,51 @@ describe('bridge: driving', () => {
     expect(ask(b, { from, to }).result.found).toBe(true);
   });
 });
+
+describe('bridge: drive then walk', () => {
+  const call = (b: Bridge, args: object) => JSON.parse(b.call('driveThenWalk', JSON.stringify(args)));
+  const ready = (): Bridge => {
+    const b = createBridge();
+    b.loadTimetable(fixtureBytes());
+    b.loadRoadGraph(road);
+    return b;
+  };
+
+  it('puts the quickest drive plus walk first and estimates a walk with no walking map', () => {
+    const b = ready();
+    const parks = [{ name: 'At the end', lat: 0, lon: 0.02 }, { name: 'Half way', lat: 0, lon: 0.0101 }];
+    b.loadCarParks(new TextEncoder().encode(JSON.stringify({ formatVersion: 1, parks })));
+    const r = call(b, { from, to });
+    expect(r).toMatchObject({ ok: true, result: { found: true } });
+    // Half way is 1.1 km short, a long walk; parking at the destination wins.
+    expect(r.result.options.map((o: { name: string }) => o.name)).toEqual(['At the end', 'Half way']);
+    expect(r.result.options[1]).toMatchObject({ walkEstimated: true, parkSec: 180 });
+  });
+
+  it('says when there is no car park near', () => {
+    expect(call(ready(), { from, to }).result).toEqual({ found: false, reason: 'no-car-park', options: [] });
+  });
+});
+
+describe('bridge: the driver\'s places', () => {
+  it('keeps out of an area marked never, without a timetable', () => {
+    const b = createBridge();
+    b.loadRoadGraph(road);
+    const plain = ask(b, { from, to }).result;
+    const around = ask(b, { from, to, avoidAreas: [{ lat: 0, lon: 0.01, radiusMetres: 200, strength: 'never' }] }).result;
+    expect(around.found).toBe(true);
+    expect(around.metres).toBeGreaterThan(plain.metres);
+    expect(ask(b, { from, to, avoidAreas: [{ lat: 0, lon: 0 }] }).ok).toBe(false);
+  });
+});
+
+describe('bridge: downloaded road pieces', () => {
+  it('plans a drive on roads given as Overpass replies', () => {
+    const b = createBridge();
+    const node = (id: number, lon: number) => ({ type: 'node', id, lat: -32.9, lon });
+    const tiles = [{ elements: [node(1, 151.7), node(2, 151.701), node(3, 151.702), { type: 'way', id: 9, nodes: [1, 2, 3], tags: { highway: 'residential' } }] }];
+    expect(JSON.parse(b.loadRoadTiles(new TextEncoder().encode(JSON.stringify({ tiles }))))).toMatchObject({ ok: true });
+    expect(ask(b, { from: { lat: -32.9, lon: 151.7 }, to: { lat: -32.9, lon: 151.702 } }).result).toMatchObject({ found: true });
+    expect(JSON.parse(b.call('roadTiles', JSON.stringify({ from: { lat: -33.87, lon: 151.21 }, to: { lat: -32.93, lon: 151.78 } })))).toMatchObject({ ok: true, result: { found: true } });
+  });
+});

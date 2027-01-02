@@ -38,6 +38,19 @@ export interface WaterFile {
 
 const LAND = 1, SHALLOW = 2;
 
+/** Part of the water file as a planning grid. Shallow water outside a marked channel is given a depth nothing floats in. */
+export function waterWindow(f: WaterFile, x0: number, y0: number, width: number, height: number): WaterGrid {
+  const n = width * height;
+  const grid: WaterGrid = { width, height, cellM: f.cellM, land: new Uint8Array(n), depthM: new Float32Array(n).fill(NaN), limitKnots: new Uint8Array(n) };
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const v = f.cells[(y + y0) * f.width + x + x0]!, i = y * width + x;
+    grid.land[i] = v & LAND;
+    if (v & SHALLOW && !(v & CHANNEL)) grid.depthM![i] = -1000;
+    grid.limitKnots![i] = (v >> 2) & 31;
+  }
+  return grid;
+}
+
 export interface Box { south: number; west: number; north: number; east: number }
 
 /** Calls `set` for every cell whose centre is inside the rings. */
@@ -167,7 +180,9 @@ export function decodeWaterFile(bytes: Uint8Array): WaterFile {
 }
 
 /** Proposed: what a square costs, as a multiple, at 20 m and 40 m off land or shallows, and on a mark's wrong side. */
-const NEAR_FACTOR = 3, CLOSE_FACTOR = 1.5, WRONG_SIDE_FACTOR = 25;
+const NEAR_FACTOR = 3, CLOSE_FACTOR = 1.5;
+/** What crossing a navigation mark's wrong side multiplies the cost by, for power and sail. */
+export const WRONG_SIDE_FACTOR = 25;
 /** Proposed: how far a start or end may be moved to reach open water. */
 export const BOAT_SNAP_M = 200;
 /** The most cells searched at once: a phone's memory and patience. */
@@ -193,13 +208,7 @@ export function planBoat(f: WaterFile, from: LatLon, to: LatLon, boat: { cruiseK
     if (width * height > MAX_SEARCH_CELLS) return { found: false, reason: searched ? 'no-route' : 'too-far' };
     if (width * height === searched) break;
     searched = width * height;
-    const grid: WaterGrid = { width, height, cellM: f.cellM, land: new Uint8Array(searched), depthM: new Float32Array(searched).fill(NaN), limitKnots: new Uint8Array(searched) };
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const v = f.cells[(y + y0) * f.width + x + x0]!, i = y * width + x;
-      grid.land[i] = v & LAND;
-      if (v & SHALLOW && !(v & CHANNEL)) grid.depthM![i] = -1000;
-      grid.limitKnots![i] = (v >> 2) & 31;
-    }
+    const grid = waterWindow(f, x0, y0, width, height);
     // No fixed margin, which closed the upper Parramatta River: staying off the shore is a cost instead.
     const blocked = blockedCells(grid, profile, { marginM: 0 });
     const cost = new Float32Array(searched).fill(1);

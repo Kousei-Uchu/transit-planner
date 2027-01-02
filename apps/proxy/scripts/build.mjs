@@ -3,7 +3,7 @@
 import { build } from 'esbuild';
 
 await build({
-  entryPoints: { delays: 'src/function.ts', alerts: 'src/alerts-function.ts', vehicles: 'src/vehicles-function.ts' },
+  entryPoints: { delays: 'src/function.ts', alerts: 'src/alerts-function.ts', vehicles: 'src/vehicles-function.ts', toll: 'src/roads-function.ts', carpark: 'src/roads-function.ts' },
   outdir: 'api',
   bundle: true,
   platform: 'node',
