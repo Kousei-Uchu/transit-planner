@@ -67,7 +67,8 @@ final class ScreenshotTests: XCTestCase {
             }
         }
 
-        if start() {
+        // With a destination chosen, so the pictures show what Cycle and Boat start filled with (v221).
+        if start(), search() {
             for (item, name) in [("Cycling", "cycling"), ("Boating", "boating"), ("All trip options", "all-options")] {
                 if tap(app.buttons["Menu"], "Menu"), tap(app.buttons[item], item) { pause(3); shot(name); back() }
             }

@@ -81,8 +81,8 @@ struct HomeView: View {
             switch screen {
             case .options: PlannerView()
             case .drive: DriveScreen(from: origin, to: destination)
-            case .cycle: CycleScreen()
-            case .boat: BoatScreen()
+            case .cycle: CycleScreen(from: destination == nil ? nil : origin, to: destination)
+            case .boat: BoatScreen(to: destination)
             }
         }
         .navigationDestination(isPresented: $guiding) {

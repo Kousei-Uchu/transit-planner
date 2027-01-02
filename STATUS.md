@@ -1,6 +1,8 @@
 # Project Status
 
-Last updated: 2 January 2027 (v220)
+Last updated: 2 January 2027 (v221)
+
+v220 checked on real data (2 January 16:33 report): planned walk distances match the footpaths; first footpath plan 2,226 ms on the Mac. v221: Cycle, opened from the home menu with a destination chosen, starts with From and To filled; Boat gets the destination only, so a map tap can still set the start. Swift not compiled.
 
 v219 confirmed on real data (2 January 16:16 report): the guide opens the walk to Central and the last walk is planned at 317 m. v220: on iPhone, changes between stops in the journeys found are checked on footpaths and the search runs again if one differs (at most three more times; platforms of one station keep the formula). Not yet run on real data, so its cost in planning time is unknown. Open: the 16:16 screenshots show 99 m planned to Central Platform 11 and 141 m left in the guide, which may be two different searches; the walk check now also replays the current time.
 

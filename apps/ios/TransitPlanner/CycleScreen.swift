@@ -16,6 +16,11 @@ struct CycleScreen: View {
     @State private var guiding = false
     @State private var camera: MapCameraPosition = .automatic
 
+    init(from: PlaceHit? = nil, to: PlaceHit? = nil) {
+        _from = State(initialValue: from)
+        _to = State(initialValue: to)
+    }
+
     var body: some View {
         List {
             Section {

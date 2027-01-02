@@ -28,6 +28,11 @@ struct BoatScreen: View {
         center: CLLocationCoordinate2D(latitude: -33.84, longitude: 151.23),
         span: MKCoordinateSpan(latitudeDelta: 0.12, longitudeDelta: 0.12)))
 
+    /// Only the destination is carried over (v221): where you are is usually on land, and an empty start lets a map tap set it.
+    init(to: PlaceHit? = nil) {
+        _to = State(initialValue: to)
+    }
+
     var body: some View {
         List {
             Section {

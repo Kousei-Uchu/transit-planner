@@ -943,3 +943,9 @@ How this was applied (v219): fixed the screenshot test that could not tap the wa
 > [uploaded the v219 report zip]
 
 How this was applied (v220): the next task named after v219, footpath checks for changes between stops; see `STATUS.md`.
+
+> go on
+
+(After the v220 report check.)
+
+How this was applied (v221): the proposed default, places carried into Cycle and Boat; see `STATUS.md`.

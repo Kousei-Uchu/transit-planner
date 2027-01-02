@@ -181,13 +181,13 @@ choose_phone() {
 # ---------------------------------------------------------------------------
 # What to run. Edit these lines for each patch: "recommended" runs only the parts set to 1.
 # ---------------------------------------------------------------------------
-PATCH="v220"
+PATCH="v221"
 REC_UNIT=1      # type check and unit tests (local, quick)
-REC_E2E=0       # browser tests (already run on v220)
+REC_E2E=0       # browser tests (v221 did not change the web app)
 REC_PENDING=0   # pending-tests.sh: real timetable, live feeds, downloads, the long one
-REC_UI=0        # SwiftUI screen tests (v220 changed no Swift; run scripts/ios-report.sh for the walk check)
+REC_UI=0        # SwiftUI screen tests (run scripts/ios-report.sh to build and check the Swift change)
 REC_PHONE=0     # phone tests (kept for your final checks)
-REC_NOTE="v220 footpath changes between stops; type check and unit tests. Then run: bash scripts/ios-report.sh --shots"
+REC_NOTE="v221 Cycle and Boat start filled in; then run: bash scripts/ios-report.sh --shots"
 
 
 # ---------------------------------------------------------------------------
