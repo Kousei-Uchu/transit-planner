@@ -119,6 +119,7 @@ struct JourneyView: View {
                                 Label("Walk directions, \(Int(walk.distanceM.rounded())) m to \(walk.to.name)", systemImage: "figure.walk")
                                     .font(.subheadline).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(minHeight: 44, alignment: .leading)
                             }
+                            .buttonStyle(.borderless)
                         }
                     }
                     .card()

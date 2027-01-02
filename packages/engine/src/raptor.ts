@@ -50,6 +50,8 @@ const FROM_PREVIOUS_ROUND = 0;
 const FROM_ACCESS_WALK = 1;
 const FROM_TRIP = 2;
 const FROM_TRANSFER_WALK = 3;
+/** A stop this close to the destination is the destination. */
+const AT_DESTINATION_M = 15;
 
 export interface EngineOptions {
   /** Defaults to BaselineWalkEstimator with TUNED_WALK_OPTIONS. Swap in the personalised model later. */
@@ -60,6 +62,12 @@ export interface EngineOptions {
    * have different timing from walks to and from the origin or destination.
    */
   transferWalkEstimator?: WalkEstimator;
+  /**
+   * A better but slower estimator (footpaths) for changes between stops (v220). Too costly for every pair of stops,
+   * so only the changes in the journeys found are checked with it, and the search is run again when one differs.
+   * Platforms of one station keep the formula.
+   */
+  transferCheckEstimator?: WalkEstimator;
   /** Longest walk allowed between two stops when changing vehicle. Default 400 m. */
   maxTransferWalkM?: number;
   /**
@@ -114,6 +122,10 @@ interface NearbyStop {
 export class TransitEngine {
   private readonly walk: WalkEstimator;
   private readonly transferWalk: WalkEstimator;
+  private readonly transferCheck: WalkEstimator | undefined;
+  /** Checked changes between stops, by `from * stopCount + to`. */
+  private readonly checked = new Map<number, WalkEstimate>();
+  private stopById: Map<string, number> | undefined;
   private readonly minTransferSec: Seconds;
   private readonly accessBufferSec: Seconds;
   private readonly sameStopTransferSec: Seconds;
@@ -141,6 +153,7 @@ export class TransitEngine {
     options: EngineOptions = {},
   ) {
     this.walk = options.walkEstimator ?? new BaselineWalkEstimator(TUNED_WALK_OPTIONS);
+    this.transferCheck = options.transferCheckEstimator;
     this.transferWalk =
       options.transferWalkEstimator ??
       (options.walkEstimator ? this.walk : new BaselineWalkEstimator(TUNED_TRANSFER_WALK_OPTIONS));
@@ -199,6 +212,40 @@ export class TransitEngine {
 
   /** Finds journey options, sorted by arrival time then number of transfers. */
   plan(query: JourneyQuery): Journey[] {
+    let journeys = this.search(query);
+    // At most three more searches; a change first seen in the last one keeps the formula.
+    for (let pass = 0; pass < 3 && this.checkTransfers(journeys); pass++) journeys = this.search(query);
+    return journeys;
+  }
+
+  /** Checks each new change between stops in these journeys. True when one differs, so the search should run again. */
+  private checkTransfers(journeys: Journey[]): boolean {
+    if (!this.transferCheck) return false;
+    const { stops } = this.timetable;
+    this.stopById ??= new Map(stops.map((stop, index) => [stop.id, index]));
+    let changed = false;
+    for (const { legs } of journeys) {
+      for (let i = 1; i < legs.length - 1; i++) {
+        const leg = legs[i];
+        if (leg.kind !== 'walk') continue;
+        const from: number | undefined = this.stopById.get(leg.from.stopId ?? '');
+        const to: number | undefined = this.stopById.get(leg.to.stopId ?? '');
+        if (from === undefined || to === undefined || this.checked.has(from * stops.length + to)) continue;
+        const a = stops[from], b = stops[to];
+        // Footpath maps often send a platform change out through the street, so these are left alone.
+        if (a.parent && a.parent === b.parent && /platform/i.test(a.name) && /platform/i.test(b.name)) continue;
+        const at = this.footTo[from].indexOf(to);
+        if (at < 0) continue;
+        const estimate = this.transferCheck.estimate(a, b);
+        this.checked.set(from * stops.length + to, estimate);
+        this.footSec[from][at] = estimate.expectedSec;
+        if (estimate.expectedSec !== leg.estimate.expectedSec || estimate.distanceM !== leg.distanceM) changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private search(query: JourneyQuery): Journey[] {
     const maxTransfers = query.maxTransfers ?? 4;
     const maxAccessWalkM = query.maxAccessWalkM ?? 1200;
     const maxDurationSec = query.maxDurationSec ?? 4 * 3600;
@@ -307,19 +354,22 @@ export class TransitEngine {
       // Does this round give a better arrival at the destination?
       let roundBest = INF;
       let roundEgress: NearbyStop | undefined;
+      let roundRound = k;
       for (const candidate of egress) {
         const arrival = state.tau[k][candidate.index];
         // Skip unreached stops and stops reached only by the access walk (no vehicle ridden).
         if (arrival === INF || arrival === state.tau[0][candidate.index]) continue;
-        const total = arrival + candidate.estimate.expectedSec;
+        const last = this.lastWalk(state, k, candidate, destination);
+        const total = last.arrival + last.egress.estimate.expectedSec;
         if (total < roundBest) {
           roundBest = total;
-          roundEgress = candidate;
+          roundEgress = last.egress;
+          roundRound = last.round;
         }
       }
       if (roundEgress && roundBest < bestTotalArrival && roundBest <= query.departAt + maxDurationSec) {
         bestTotalArrival = roundBest;
-        journeys.push(this.buildJourney(state, k, roundEgress, origin, destination));
+        journeys.push(this.buildJourney(state, roundRound, roundEgress, origin, destination));
       }
 
       marked = improved;
@@ -477,6 +527,22 @@ export class TransitEngine {
     return best;
   }
 
+  /**
+   * A change-between-stops walk that ends at the destination is really the last walk (v219), so it is timed and measured
+   * with the access estimator (the footpaths, on the iPhone), from the stop where the vehicle was left.
+   */
+  private lastWalk(state: SearchState, round: number, candidate: NearbyStop, destination: LatLon): { egress: NearbyStop; arrival: Seconds; round: number } {
+    const as = { egress: candidate, arrival: state.tau[round][candidate.index], round };
+    if (haversineMeters(this.timetable.stops[candidate.index], destination) >= AT_DESTINATION_M) return as;
+    let r = round;
+    while (r > 0 && state.how[r][candidate.index] === FROM_PREVIOUS_ROUND) r -= 1;
+    if (state.how[r][candidate.index] !== FROM_TRANSFER_WALK) return as;
+    const from = state.fromStop[r][candidate.index];
+    if (state.how[r][from] !== FROM_TRIP) return as;
+    const estimate = this.walk.estimate(this.timetable.stops[from], destination);
+    return { egress: { index: from, estimate }, arrival: state.tau[r][from], round: r };
+  }
+
   private nearbyStops(center: LatLon, radiusM: number): NearbyStop[] {
     return this.stopIndex.within(center, radiusM).map(({ index }) => ({
       index,
@@ -537,7 +603,8 @@ export class TransitEngine {
       }
       if (how === FROM_TRANSFER_WALK) {
         const from = state.fromStop[round][stop];
-        const estimate = this.transferWalk.estimate(this.timetable.stops[from], this.timetable.stops[stop]);
+        const estimate = this.checked.get(from * this.timetable.stops.length + stop)
+          ?? this.transferWalk.estimate(this.timetable.stops[from], this.timetable.stops[stop]);
         reversed.push(this.makeWalkLeg(this.stopPlace(from), this.stopPlace(stop), 0, estimate));
         stop = from;
         continue;

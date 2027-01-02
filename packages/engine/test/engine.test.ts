@@ -456,3 +456,51 @@ describe('BaselineWalkEstimator', () => {
     expect(new BaselineWalkEstimator().estimate(point, point).expectedSec).toBe(0);
   });
 });
+
+describe('a last walk that ends at a stop (v219)', () => {
+  it('uses the access walking estimate, not the change-between-stops one', () => {
+    const t = network();
+    const wharf = makeStop('W', 0.0015, 3 * KM_LON);
+    t.stops.push(wharf);
+    const plain = new BaselineWalkEstimator();
+    const longer = {
+      estimate: (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+        const e = plain.estimate(a, b);
+        return { ...e, distanceM: e.distanceM * 2, expectedSec: e.expectedSec * 2 };
+      },
+    };
+    const engine = new TransitEngine(t, { walkEstimator: longer, transferWalkEstimator: plain });
+    const origin = { name: 'o', lat: t.stops[0]!.lat, lon: t.stops[0]!.lon };
+    const destination = { name: 'wharf', lat: wharf.lat, lon: wharf.lon };
+    const journey = engine.plan({ origin, destination, date: '2026-12-07', departAt: hm(8, 0) }).find((j) => j.legs.some((l) => l.kind === 'transit'))!;
+    const last = journey.legs.at(-1)!;
+    const expected = longer.estimate(t.stops[3]!, destination);
+    expect(last.kind).toBe('walk');
+    expect(last.kind === 'walk' && last.distanceM).toBe(expected.distanceM);
+    expect(last.arriveSec - last.departSec).toBe(expected.expectedSec);
+  });
+});
+
+describe('changes between stops checked on footpaths (v220)', () => {
+  it('searches again when the checked walk misses the connection', () => {
+    const t = network();
+    t.stops.push(makeStop('C2', 0.0013, 2 * KM_LON));
+    t.patterns[1]!.stops = [t.stops.length - 1, 4, 5];
+    const plain = new BaselineWalkEstimator();
+    const slow = {
+      estimate: (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+        const e = plain.estimate(a, b);
+        return { ...e, distanceM: e.distanceM * 3, expectedSec: e.expectedSec * 3 };
+      },
+    };
+    const query = { origin: t.stops[0]!, destination: t.stops[4]!, date: '2026-12-07', departAt: hm(8, 0) };
+    const second = (engine: TransitEngine) => {
+      const legs = engine.plan(query).find((j) => j.legs.filter((l) => l.kind === 'transit').length === 2)!.legs;
+      return { ride: legs.filter((l) => l.kind === 'transit')[1]!, walk: legs.find((l, i) => i > 0 && i < legs.length - 1 && l.kind === 'walk')! };
+    };
+    const without = second(new TransitEngine(t, { transferWalkEstimator: plain }));
+    const checked = second(new TransitEngine(t, { transferWalkEstimator: plain, transferCheckEstimator: slow }));
+    expect(checked.ride.departSec).toBeGreaterThan(without.ride.departSec);
+    expect(checked.walk.kind === 'walk' && checked.walk.distanceM).toBe(slow.estimate(t.stops[2]!, t.stops.at(-1)!).distanceM);
+  });
+});

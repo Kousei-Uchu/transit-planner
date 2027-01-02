@@ -1,6 +1,12 @@
 # Project Status
 
-Last updated: 2 January 2027 (v217)
+Last updated: 2 January 2027 (v220)
+
+v219 confirmed on real data (2 January 16:16 report): the guide opens the walk to Central and the last walk is planned at 317 m. v220: on iPhone, changes between stops in the journeys found are checked on footpaths and the search runs again if one differs (at most three more times; platforms of one station keep the formula). Not yet run on real data, so its cost in planning time is unknown. Open: the 16:16 screenshots show 99 m planned to Central Platform 11 and 141 m left in the guide, which may be two different searches; the walk check now also replays the current time.
+
+v219: a walk from a vehicle to a destination that is itself a stop was timed as a change between stops (straight-line formula); it now uses the last-walk estimate (footpaths on the iPhone). The screenshot test now drags until the first walk button can be tapped (the v218 run could not tap it). Not yet run on real data or compiled.
+
+v218: the Journey screen's walk buttons shared one list row, so a tap could open another walk (the 2 January report shows the last walk guided while standing at Central); they are now borderless buttons. A first position over 250 m off the walk is off route at once. Swift not compiled; not confirmed on a phone. Open: the last walk in that report was planned at 219 m against 317 m of footpath, probably because it counts as a change between stops.
 Current milestone: **M4 (Opal fare estimates) built and unit-tested (v27; v28 adds the weekly cap, Manly and Stockton ferry rules and Metro-to-train changes); M5a (vehicle view and notes) first slice built in v39 for the web app, unverified in a browser (`docs/vehicle-features.md` section 12); M5b (trip sharing) is specified, not built, and deferred until much later by instruction (`docs/trip-sharing.md`); M3 (live delays, re-planning and service alerts) built and unit-tested, not yet run against real feeds.** M3 is feature-complete; what remains is running it for real. M0 is done. M1 (web) and M2 (iPhone) first cuts exist and are unverified in a browser and on a device. M2 is sidelined by instruction (see `docs/instructions-log.md`).
 
 **Order of work, milestone list and open questions now live in `docs/roadmap.md` and `docs/open-questions.md`; sections 5 and 6 below summarise them and must match.**

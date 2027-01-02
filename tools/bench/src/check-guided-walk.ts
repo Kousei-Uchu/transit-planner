@@ -27,7 +27,7 @@ const query = { origin: { ...HERE, name: 'My location' }, destination: { lat: wh
 const featured = new FeaturedWalkEstimator(router, { baseline: TUNED_WALK_OPTIONS });
 const engineWith = (access?: FeaturedWalkEstimator): TransitEngine => {
   const { walk, transferWalk } = personalisedWalking(access ? { access } : {});
-  return new TransitEngine(timetable, { walkEstimator: walk, transferWalkEstimator: transferWalk });
+  return new TransitEngine(timetable, { walkEstimator: walk, transferWalkEstimator: transferWalk, ...(access ? { transferCheckEstimator: walk } : {}) });
 };
 
 for (const [label, engine] of [['formula only', engineWith()], ['footpath walking', engineWith(featured)]] as const) {
@@ -39,8 +39,11 @@ for (const [label, engine] of [['formula only', engineWith()], ['footpath walkin
   console.log(`Plan, ${label}: ${journeys.length} journeys, ${first} ms the first time, ${Date.now() - again} ms the second.`);
 }
 
-const journey = engineWith(featured).plan(query).find((j) => j.legs.some((l) => l.kind === 'transit'));
-if (!journey) { console.log('No transit journey found at 13:40 today.'); process.exit(0); }
+// 13:40 and the time now, which is what the screenshots show (v220).
+for (const departAt of [query.departAt, now.getHours() * 3600 + now.getMinutes() * 60]) {
+const journey = engineWith(featured).plan({ ...query, departAt }).find((j) => j.legs.some((l) => l.kind === 'transit'));
+console.log(`\n== Leaving at ${Math.floor(departAt / 3600)}:${String(Math.floor(departAt / 60) % 60).padStart(2, '0')}`);
+if (!journey) { console.log('No transit journey found.'); continue; }
 
 for (const leg of journey.legs) {
   if (leg.kind !== 'walk') continue;
@@ -55,4 +58,5 @@ for (const leg of journey.legs) {
   const end = walk.path[walk.path.length - 2]!;
   console.log(`  guidance: ${Math.round(walk.distanceM)} m over ${walk.path.length} points, ${guide.manoeuvres.length} steps; ends ${Math.round(haversineMeters(end, leg.to))} m from the destination on the map`);
   console.log(`  first fix at the start: ${view.status}, ${Math.round(view.leftM)} m left of ${Math.round(view.totalM)}`);
+}
 }

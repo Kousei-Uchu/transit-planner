@@ -929,3 +929,17 @@ How this was applied (v216): fixes for what the report showed and the early "You
 (Sent with a context export from the v214 to v216 conversation and the v216 report zip.)
 
 How this was applied (v217): the next task named after v216, making journey walk times match the walking guidance; see `STATUS.md`.
+
+> continue work
+
+(Sent with a context export and the 2 January 14:35 report zip. The export ends with: "keep Transit Planner's zips and headings".)
+
+How this was applied (v218): traced the report's wrong walk guidance and fixed it; zips and headings kept; see `STATUS.md`.
+
+> [uploaded the v218 report zip]
+
+How this was applied (v219): fixed the screenshot test that could not tap the walk button, and timed a last walk to a stop with the last-walk estimate; see `STATUS.md`.
+
+> [uploaded the v219 report zip]
+
+How this was applied (v220): the next task named after v219, footpath checks for changes between stops; see `STATUS.md`.

@@ -1,5 +1,7 @@
 # Walking graph (OpenStreetMap), v43, map drawing v44
 
+**v220:** on iPhone, first and last walks use the footpath estimator in the search. Changes between stops are searched with the formula, and only those in the journeys found are checked on footpaths, then searched again. Platforms of one station keep the formula.
+
 Goal: replace "straight line x 1.3 at 1.04 m/s + 100 s" with real walking routes, so walks to stops, platform changes
 and stop-to-stop transfers follow actual paths, crossings and steps.
 

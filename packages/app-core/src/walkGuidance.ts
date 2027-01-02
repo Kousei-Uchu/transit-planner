@@ -101,6 +101,8 @@ export const TURN_CUES_MAX_ACCURACY_M = 60;
 /** More than this off the path with a good position, for `OFF_ROUTE_FIXES` fixes in a row, is off route. */
 export const OFF_ROUTE_M = 50;
 export const OFF_ROUTE_FIXES = 2;
+/** This far off with a good position is off route on the first fix (v218): someone standing still may send no second one. */
+export const FAR_OFF_M = 250;
 /** Within this (or the position error, up to 40 m) of the end and near the path counts as arrived. */
 export const ARRIVE_M = 15;
 /** Progress is looked for up to this far past the last fix before the rest of the path is considered. */
@@ -145,7 +147,8 @@ export function stepWalkGuide(guide: WalkGuide, state: GuideState, fix: GuideFix
   }
 
   const offNow = !poor && prog.crossTrackM > OFF_ROUTE_M;
-  const offCount = offNow ? state.offCount + 1 : 0;
+  const farOff = offNow && prog.crossTrackM > FAR_OFF_M;
+  const offCount = offNow ? (farOff ? Math.max(OFF_ROUTE_FIXES, state.offCount + 1) : state.offCount + 1) : 0;
   const off = offCount >= OFF_ROUTE_FIXES;
   // A poor fix neither starts nor ends the off-path time; a good one on the path ends it.
   const offSinceSec = offNow ? (state.offSinceSec ?? fix.tSec) : poor ? state.offSinceSec : null;

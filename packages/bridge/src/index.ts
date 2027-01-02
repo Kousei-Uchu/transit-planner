@@ -455,11 +455,11 @@ export function createBridge(): Bridge {
   const formulaWalk = new BaselineWalkEstimator(TUNED_WALK_OPTIONS);
   const accessWalk: WalkEstimator = { estimate: (from, to) => (footpathWalk ?? formulaWalk).estimate(from, to) };
 
-  /** Builds the engine with the personal pace when there is one. Changes between stops use the formula (see `personalisedWalking`). */
+  /** Builds the engine with the personal pace when there is one. Changes between stops are searched with the formula, then those in the journeys found are checked on footpaths. */
   const buildEngine = (): TransitEngine | undefined => {
     if (!timetable) return undefined;
     const { walk, transferWalk } = personalisedWalking({ summary: paceSummary, access: accessWalk });
-    engine = new TransitEngine(timetable, { walkEstimator: walk, transferWalkEstimator: transferWalk });
+    engine = new TransitEngine(timetable, { walkEstimator: walk, transferWalkEstimator: transferWalk, ...(accessWalk ? { transferCheckEstimator: walk } : {}) });
     return engine;
   };
   const paceView = (): BridgePace => ({ n: paceSummary.n, factor: paceSummary.factor, text: describePace(paceSummary), state: pace });

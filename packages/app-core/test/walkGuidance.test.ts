@@ -239,3 +239,13 @@ describe('a walk that ends close to where it starts', () => {
     expect(status).toBe('arrived');
   });
 });
+
+describe('a first position far from the walk (v218)', () => {
+  it('is off route at once, with no turn said', () => {
+    const guide = startWalkGuide(walkIt());
+    const { view } = stepWalkGuide(guide, INITIAL_GUIDE_STATE, { lat: LAT0 - 0.2, lon: LON0, accuracyM: 5, tSec: 0 });
+    expect(view.status).toBe('off_route');
+    expect(view.speech).toBeNull();
+    expect(view.next).toBeNull();
+  });
+});

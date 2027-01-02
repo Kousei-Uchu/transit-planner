@@ -36,7 +36,13 @@ final class ScreenshotTests: XCTestCase {
         // Each part starts the app afresh, so a screen that will not close cannot lose the rest.
         if start(), search(), tap(card, "the first journey") {
             let walk = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Walk directions'")).firstMatch
-            for _ in 0..<5 where !walk.exists { app.swipeUp() }
+            // Short drags, either way: a full swipe can leave the first walk button above the panel (v219).
+            for _ in 0..<12 where !(walk.exists && walk.isHittable) {
+                let down = walk.exists && walk.frame.midY < app.frame.height * 0.6
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.85 : 0.55)))
+                pause(1)
+            }
             if tap(walk, "walk directions") {
                 allowLocation(); pause(8); shot("walk-guidance")
                 if tap(app.buttons["Walk options"], "Walk options") { pause(1); shot("walk-options"); tap(app.buttons["Done"], "Done") }
