@@ -122,6 +122,8 @@ interface StopTimeRow {
   stop: number;
   arr: number;
   dep: number;
+  noBoard: boolean;
+  noAlight: boolean;
 }
 
 async function compileFeed(dir: string, bbox: BoundingBox, acc: Accumulator, log: (m: string) => void): Promise<void> {
@@ -237,6 +239,8 @@ async function compileFeed(dir: string, bbox: BoundingBox, acc: Accumulator, log
     const stops: number[] = [];
     const arr: number[] = [];
     const dep: number[] = [];
+    const noBoard: number[] = [];
+    const noAlight: number[] = [];
     let valid = true;
     for (const row of collected) {
       // Fill a missing arrival or departure from the other one. Skip rows with neither.
@@ -248,6 +252,8 @@ async function compileFeed(dir: string, bbox: BoundingBox, acc: Accumulator, log
         valid = false; // time travels backwards: bad data, drop the whole trip
         break;
       }
+      if (row.noBoard) noBoard.push(stops.length);
+      if (row.noAlight) noAlight.push(stops.length);
       stops.push(row.stop);
       arr.push(arrival);
       dep.push(Math.max(departure, arrival));
@@ -261,10 +267,11 @@ async function compileFeed(dir: string, bbox: BoundingBox, acc: Accumulator, log
       return;
     }
 
-    const key = `${meta.routeIndex}|${stops.join(',')}`;
+    // Runs that differ only in where they can be boarded or left are separate patterns.
+    const key = `${meta.routeIndex}|${stops.join(',')}|${noBoard.join(',')}|${noAlight.join(',')}`;
     let pattern = acc.patterns.get(key);
     if (!pattern) {
-      pattern = { routeIndex: meta.routeIndex, stops, trips: [] };
+      pattern = { routeIndex: meta.routeIndex, stops, trips: [], ...(noBoard.length ? { noBoard } : {}), ...(noAlight.length ? { noAlight } : {}) };
       acc.patterns.set(key, pattern);
       if (meta.shapeId) patternShapeIds.set(pattern, meta.shapeId);
     }
@@ -290,6 +297,9 @@ async function compileFeed(dir: string, bbox: BoundingBox, acc: Accumulator, log
       stop,
       arr: parseTime(row.arrival_time),
       dep: parseTime(row.departure_time),
+      // 2 and 3 (ask the operator or driver) are still offered; only "not available" (1) is left out.
+      noBoard: row.pickup_type === '1',
+      noAlight: row.drop_off_type === '1',
     });
   }
   flush();

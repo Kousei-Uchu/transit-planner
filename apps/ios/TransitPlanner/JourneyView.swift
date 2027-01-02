@@ -13,6 +13,7 @@ struct JourneyView: View {
     /// v117: the map starts short so the steps are on screen without scrolling; a tap on its corner button makes it tall.
     @State private var mapTall = false
     @State private var fareOpen = false
+    @State private var guidedWalk: WalkGuidable.Walk?
     /// The vehicle on each transit leg, refreshed every 30 s while this screen is open (M5a, v108). Only for a journey of the latest plan.
     @State private var vehicles: VehicleSnapshot?
     @State private var vehicleProblem: String?
@@ -114,7 +115,7 @@ struct JourneyView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(walks.enumerated()), id: \.element.id) { i, walk in
                             if i > 0 { Divider() }
-                            NavigationLink { WalkGuideScreen(walk: walk, journeyIndex: liveIndex ?? 0) } label: {
+                            Button { guidedWalk = walk } label: {
                                 Label("Walk directions, \(Int(walk.distanceM.rounded())) m to \(walk.to.name)", systemImage: "figure.walk")
                                     .font(.subheadline).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(minHeight: 44, alignment: .leading)
                             }
@@ -178,6 +179,10 @@ struct JourneyView: View {
                 vehicleProblem = load.problem
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
+        }
+        // A cover, not a push: End did not close the pushed screen (v214).
+        .fullScreenCover(item: $guidedWalk) { walk in
+            WalkGuideScreen(walk: walk, journeyIndex: liveIndex ?? 0).environmentObject(model)
         }
         .navigationTitle("Journey")
         .navigationBarTitleDisplayMode(.inline)

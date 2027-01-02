@@ -41,7 +41,7 @@ final class ScreenshotTests: XCTestCase {
                 allowLocation(); pause(8); shot("walk-guidance")
                 if tap(app.buttons["Walk options"], "Walk options") { pause(1); shot("walk-options"); tap(app.buttons["Done"], "Done") }
                 pause(2)
-                if tap(app.buttons["End"], "End"), !app.buttons["followButton"].waitForExistence(timeout: 10) {
+                if tap(app.buttons["End"], "End"), !app.buttons["Walk options"].waitForNonExistenceCompat(timeout: 10) {
                     note("End did not close the walking screen."); shot("walk-after-end")
                 }
             }

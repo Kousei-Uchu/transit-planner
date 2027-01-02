@@ -66,9 +66,11 @@ export interface GuideState {
   /** The clock time of the previous fix, to notice a long silence. */
   lastTSec: number | null;
   arrived: boolean;
+  /** Metres along the path at the last fix (v216). */
+  alongM: number;
 }
 
-export const INITIAL_GUIDE_STATE: GuideState = { announced: {}, crossing: INITIAL_CROSSING_STATE, offCount: 0, offSinceSec: null, lastTSec: null, arrived: false };
+export const INITIAL_GUIDE_STATE: GuideState = { announced: {}, crossing: INITIAL_CROSSING_STATE, offCount: 0, offSinceSec: null, lastTSec: null, arrived: false, alongM: 0 };
 
 export type GuideStatus = 'on_route' | 'off_route' | 'poor_signal' | 'arrived';
 
@@ -101,6 +103,10 @@ export const OFF_ROUTE_M = 50;
 export const OFF_ROUTE_FIXES = 2;
 /** Within this (or the position error, up to 40 m) of the end and near the path counts as arrived. */
 export const ARRIVE_M = 15;
+/** Progress is looked for up to this far past the last fix before the rest of the path is considered. */
+export const AHEAD_WINDOW_M = 80;
+/** The part of the path just ahead wins unless somewhere further on is this much closer to the position. */
+export const AHEAD_SLACK_M = 30;
 /** No fix for this long and the position is called stale. */
 export const STALE_AFTER_SEC = 30;
 /** Off the walk this many seconds (and `OFF_ROUTE_FIXES` fixes) before a new walk is offered, so a wobble or a short detour does not. */
@@ -108,7 +114,8 @@ export const REROUTE_AFTER_SEC = 10;
 
 /**
  * One position fix. Returns the new state and what to show and say. Rules (spec 6):
- * - Progress is the nearest point on the path. A fix that is far off the path with a good accuracy for two fixes in a row is
+ * - Progress is the nearest point on the path, preferring the stretch just ahead of the last fix, so a walk that loops back
+ *   past its start is not taken as finished. A fix that is far off the path with a good accuracy for two fixes in a row is
  *   off route: the screen says so and no turn cue is given (the caller offers to plan again). A poor position (over
  *   `TURN_CUES_MAX_ACCURACY_M`) never says "off route" and gives no turn cues, but crossing prompts still fire, early.
  * - Each turn stage and each crossing prompt is said once.
@@ -116,7 +123,12 @@ export const REROUTE_AFTER_SEC = 10;
  */
 export function stepWalkGuide(guide: WalkGuide, state: GuideState, fix: GuideFix): { state: GuideState; view: GuideView } {
   const here = { lat: fix.lat, lon: fix.lon };
-  const prog = progressAlongPath(guide.path, here);
+  const anywhere = progressAlongPath(guide.path, here);
+  const ahead = progressAlongPath(guide.path, here, state.alongM + AHEAD_WINDOW_M);
+  // The window cuts the path short, so only its position along and across is used; the totals come from the whole path.
+  const prog = ahead.crossTrackM <= anywhere.crossTrackM + AHEAD_SLACK_M
+    ? { ...anywhere, alongM: ahead.alongM, crossTrackM: ahead.crossTrackM, leftM: Math.max(0, anywhere.totalM - ahead.alongM), fraction: anywhere.totalM > 0 ? ahead.alongM / anywhere.totalM : 0 }
+    : anywhere;
   const acc = fix.accuracyM;
   const poor = acc === undefined || acc > TURN_CUES_MAX_ACCURACY_M;
   const stale = state.lastTSec !== null && fix.tSec - state.lastTSec > STALE_AFTER_SEC;
@@ -127,7 +139,7 @@ export function stepWalkGuide(guide: WalkGuide, state: GuideState, fix: GuideFix
     const arrive = guide.manoeuvres[guide.manoeuvres.length - 1];
     const say = state.arrived || !arrive ? null : instructionFor(arrive, 'now').spoken;
     return {
-      state: { ...state, arrived: true, lastTSec: fix.tSec },
+      state: { ...state, arrived: true, lastTSec: fix.tSec, alongM: prog.alongM },
       view: { ...base, status: 'arrived', next: null, keepGoing: null, note: null, prompt: null, speech: say, duck: false, offerReroute: false },
     };
   }
@@ -179,7 +191,7 @@ export function stepWalkGuide(guide: WalkGuide, state: GuideState, fix: GuideFix
   const speech = prompt?.speech ?? cue;
 
   return {
-    state: { announced, crossing, offCount, offSinceSec, lastTSec: fix.tSec, arrived: false },
+    state: { announced, crossing, offCount, offSinceSec, lastTSec: fix.tSec, arrived: false, alongM: prog.alongM },
     view: { ...base, status, next, keepGoing, note, prompt, speech, duck, offerReroute },
   };
 }

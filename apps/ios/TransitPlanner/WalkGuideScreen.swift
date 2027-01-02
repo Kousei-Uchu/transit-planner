@@ -133,7 +133,8 @@ struct WalkGuideScreen: View {
     @State private var nextWalk: WalkGuidable.Walk?
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
     @State private var following = true
-    @State private var course = 0.0
+    /// The last course from GPS; nil until the phone has moved.
+    @State private var course: Double?
     @State private var showOptions = false
 
     var body: some View {
@@ -141,10 +142,13 @@ struct WalkGuideScreen: View {
             if let path = started?.path {
                 MapPolyline(coordinates: path.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
                     .stroke(Theme.brand, style: StrokeStyle(lineWidth: 6, lineCap: .round, dash: [2, 9]))
+                    .mapOverlayLevel(level: .aboveLabels)
             }
             Marker(walk.to.name, coordinate: CLLocationCoordinate2D(latitude: walk.to.lat, longitude: walk.to.lon))
             UserAnnotation()
         }
+        // Flat, so buildings do not hide the footpath line.
+        .mapStyle(.standard(elevation: .flat))
         .mapControls { MapCompass() }
         .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { _ in following = false })
         .safeAreaInset(edge: .top) {
@@ -188,7 +192,9 @@ struct WalkGuideScreen: View {
 
     private func follow(_ fix: LocationFeed.Fix) {
         if let heading = fix.courseDeg { course = heading }
-        if following { withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: course, nearest: 250) } }
+        let route = (started?.path ?? []).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        let facing = course ?? NavCamera.heading(along: route, from: fix) ?? 0
+        if following { withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: facing, nearest: 250) } }
     }
 
     private var options: some View {

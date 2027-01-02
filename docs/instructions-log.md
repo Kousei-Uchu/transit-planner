@@ -910,3 +910,16 @@ How this was applied (v212): fixes for what the screenshots showed; see `STATUS.
 > while that's running, a change that wont need any UI testing; could we please give it the ability to fetch it's own map tiles in the app itself (if needed) so it can navigate to places a bit further away than just like a small area i pre-downloaded
 
 How this was applied (v213): read as the road data routing uses (Apple's map pictures already load anywhere); see `STATUS.md`.
+
+> [uploaded the v212 report zip]
+> continue working on this, but first summarise the context file. If you need any additional files, ask for them.
+
+How this was applied (v214): the context file was summarised, then the fixes for what the screenshots showed were made on v213; see `STATUS.md`.
+
+> [uploaded the v214 report zip]
+
+How this was applied (v215): the next item named after v214, pick-up and set-down rules; see `STATUS.md`.
+
+> [pasted the fetch and build output, and uploaded the v215 report zip]
+
+How this was applied (v216): fixes for what the report showed and the early "You have arrived"; see `STATUS.md`.

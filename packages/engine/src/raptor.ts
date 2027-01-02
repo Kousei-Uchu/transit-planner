@@ -153,14 +153,20 @@ export class TransitEngine {
     this.stopIndex = new StopIndex(stops);
 
     this.realCount = patterns.length;
+    // Empty runs are in TfNSW's timetable but carry nobody, so no journey may board one (v214).
+    const carries = (pattern: Pattern): boolean => {
+      const route = timetable.routes[pattern.routeIndex];
+      return !/non[ -]?revenue/i.test(`${route?.shortName ?? ''} ${route?.longName ?? ''}`);
+    };
     let overnight = 0;
     if (options.previousDayTrips ?? true) {
       patterns.forEach((pattern, patternIndex) => {
+        if (!carries(pattern)) return;
         // A run crosses midnight when it reaches its last stop at or after 24:00:00. Trips stay in their
         // original order, so the non-overtaking assumption still holds for the subset.
         const crossing = pattern.trips.filter((trip) => (trip.arr[trip.arr.length - 1] as number) >= DAY_SEC);
         if (crossing.length === 0) return;
-        this.twins.push({ routeIndex: pattern.routeIndex, stops: pattern.stops, trips: crossing });
+        this.twins.push({ ...pattern, trips: crossing });
         this.twinSource.push(patternIndex);
         overnight += crossing.length;
       });
@@ -169,6 +175,7 @@ export class TransitEngine {
 
     this.stopPatterns = stops.map(() => [] as number[]);
     patterns.forEach((pattern, patternIndex) => {
+      if (!carries(pattern)) return;
       pattern.stops.forEach((stopIndex, position) => {
         this.stopPatterns[stopIndex].push(patternIndex, position);
       });
@@ -371,7 +378,7 @@ export class TransitEngine {
 
       // Riding: can we improve the arrival at this stop? (A skipped stop holds NEVER, which stays far above
       // `limit` even after the shift, so it is never taken.)
-      if (tripIndex >= 0) {
+      if (tripIndex >= 0 && !pattern.noAlight?.includes(i)) {
         const arrival = pattern.trips[tripIndex].arr[i] + shift;
         if (arrival < current[stop] && arrival < state.best[stop] && arrival < limit) {
           current[stop] = arrival;
@@ -391,7 +398,7 @@ export class TransitEngine {
 
       // Boarding: can we catch an earlier trip here using last round's arrival?
       const arrivedBy = previous[stop];
-      if (arrivedBy === INF) continue;
+      if (arrivedBy === INF || pattern.noBoard?.includes(i)) continue;
       // Arriving on foot from the origin keeps the access buffer. Arriving by vehicle keeps the transfer buffer.
       const fromAccessWalk = arrivedBy === state.tau[0][stop];
       let buffer = 0;

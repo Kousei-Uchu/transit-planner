@@ -18,6 +18,7 @@ struct DriveWalkScreen: View {
     @State private var disclaimer: String?
     @State private var confirmPlates = false
     @State private var guiding = false
+    @State private var guidedWalk: WalkGuidable.Walk?
 
     var body: some View {
         List {
@@ -35,9 +36,7 @@ struct DriveWalkScreen: View {
                         .accessibilityIdentifier("driveWalkStartButton")
                     // Also here, because arrival is not always noticed inside a car park.
                     if model.walkGraphLoaded {
-                        NavigationLink("Walking directions from this car park") {
-                            WalkGuideScreen(walk: walk(from: chosen), journeyIndex: -1).environmentObject(model)
-                        }
+                        Button("Walking directions from this car park") { guidedWalk = walk(from: chosen) }
                     }
                 }
             }
@@ -50,6 +49,9 @@ struct DriveWalkScreen: View {
             } footer: {
                 Text("Times include \(minutes(options.first?.parkSec ?? 180)) min to park. Traffic is a rough figure. Prices, opening hours and free spaces are not checked, so read the signs. Car parks: OpenStreetMap contributors.")
             }
+        }
+        .fullScreenCover(item: $guidedWalk) { walk in
+            WalkGuideScreen(walk: walk, journeyIndex: -1).environmentObject(model)
         }
         .navigationTitle("Drive then walk")
         .navigationBarTitleDisplayMode(.inline)

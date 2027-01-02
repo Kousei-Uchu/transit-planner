@@ -72,6 +72,9 @@ export interface Pattern {
   /** Indices into Timetable.stops. */
   stops: number[];
   trips: PatternTrip[];
+  /** Positions in `stops` where nobody may get on (GTFS pickup_type 1), and off (drop_off_type 1). Absent when none (v215). */
+  noBoard?: number[];
+  noAlight?: number[];
 }
 
 export interface ServiceCalendar {

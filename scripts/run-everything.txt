@@ -181,13 +181,13 @@ choose_phone() {
 # ---------------------------------------------------------------------------
 # What to run. Edit these lines for each patch: "recommended" runs only the parts set to 1.
 # ---------------------------------------------------------------------------
-PATCH="v206"
+PATCH="v216"
 REC_UNIT=1      # type check and unit tests (local, quick)
-REC_E2E=1       # browser tests (v203 added cycling on the web and places on the drive page)
+REC_E2E=1       # browser tests (v216 changed walking guidance)
 REC_PENDING=0   # pending-tests.sh: real timetable, live feeds, downloads, the long one
-REC_UI=1        # SwiftUI screen tests in the simulator (v201, v203 and v205 Swift has not been compiled)
+REC_UI=1        # SwiftUI screen tests in the simulator (v216 changed Swift)
 REC_PHONE=0     # phone tests (kept for your final checks)
-REC_NOTE="v206 adds toll prices and Park&Ride on the web; type check, unit, browser and simulator build. No downloads, no phone"
+REC_NOTE="v216 walking arrival and route view; type check, unit, browser and simulator build. No phone"
 
 
 # ---------------------------------------------------------------------------

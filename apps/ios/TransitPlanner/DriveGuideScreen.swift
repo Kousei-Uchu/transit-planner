@@ -39,7 +39,9 @@ struct DriveGuideScreen: View {
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
     /// Off once the map is dragged, until Recentre (v208).
     @State private var following = true
-    @State private var course = 0.0
+    @State private var walking = false
+    /// The last course from GPS; nil until the phone has moved.
+    @State private var course: Double?
 
     /// A full-screen map, the next turn across the top, and arrival along the bottom (v208).
     var body: some View {
@@ -53,6 +55,9 @@ struct DriveGuideScreen: View {
         .safeAreaInset(edge: .top) { banner }
         .safeAreaInset(edge: .bottom) { arrivalBar }
         .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(isPresented: $walking) {
+            if let walkAfter { WalkGuideScreen(walk: walkAfter, journeyIndex: -1).environmentObject(model) }
+        }
         .task { await begin() }
         .onAppear { location.start(background: true); UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
@@ -97,8 +102,10 @@ struct DriveGuideScreen: View {
     /// Looks ahead from behind the car. The last course is kept while stopped, and faster means further out.
     private func follow(_ fix: LocationFeed.Fix) {
         if let heading = fix.courseDeg { course = heading }
+        let route = (drive.path ?? []).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        let facing = course ?? NavCamera.heading(along: route, from: fix) ?? 0
         guard following else { return }
-        withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: course, nearest: 450) }
+        withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: facing, nearest: 450) }
     }
 
     /// Asked for by a tap, as on the planning screen, because it sends the route to TfNSW.
@@ -131,9 +138,7 @@ struct DriveGuideScreen: View {
         if view.status == "arrived" {
             Label("You have arrived.", systemImage: "flag.checkered").font(.title3.weight(.semibold))
             if let walkAfter {
-                NavigationLink("Walk to \(walkAfter.to.name)") {
-                    WalkGuideScreen(walk: walkAfter, journeyIndex: -1).environmentObject(model)
-                }
+                Button("Walk to \(walkAfter.to.name)") { walking = true }
                 .buttonStyle(.bordered)
             }
         } else {

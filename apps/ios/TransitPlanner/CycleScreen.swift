@@ -157,12 +157,14 @@ struct CycleGuideScreen: View {
     @State private var speaker = WalkSpeaker()
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
     @State private var following = true
-    @State private var course = 0.0
+    /// The last course from GPS; nil until the phone has moved.
+    @State private var course: Double?
 
     var body: some View {
             Map(position: $camera) {
                 MapPolyline(coordinates: (ride.path ?? []).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
                     .stroke(.green, lineWidth: 5)
+                    .mapOverlayLevel(level: .aboveLabels)
                 Marker(to.name, coordinate: CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon))
                 UserAnnotation()
             }
@@ -194,7 +196,9 @@ struct CycleGuideScreen: View {
 
     private func follow(_ fix: LocationFeed.Fix) {
         if let heading = fix.courseDeg { course = heading }
-        if following { withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: course, nearest: 350) } }
+        let route = (ride.path ?? []).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        let facing = course ?? NavCamera.heading(along: route, from: fix) ?? 0
+        if following { withAnimation(.linear(duration: 1)) { camera = NavCamera.behind(fix, course: facing, nearest: 350) } }
     }
 
     @ViewBuilder private var card: some View {

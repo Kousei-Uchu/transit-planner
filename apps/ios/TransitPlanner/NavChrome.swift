@@ -65,6 +65,19 @@ struct NavArrival: View {
 }
 
 enum NavCamera {
+    /// Which way the route goes from here, in degrees from north, for a phone that is not moving and so has no course (v216).
+    /// From the path point nearest the fix towards the first later point at least 30 m on. Nil when there is none.
+    static func heading(along path: [CLLocationCoordinate2D], from fix: LocationFeed.Fix) -> Double? {
+        let here = CLLocation(latitude: fix.lat, longitude: fix.lon)
+        let points = path.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
+        guard let near = points.indices.min(by: { points[$0].distance(from: here) < points[$1].distance(from: here) }),
+              let ahead = points[near...].first(where: { $0.distance(from: points[near]) >= 30 }) else { return nil }
+        let a = points[near].coordinate, b = ahead.coordinate
+        let east = (b.longitude - a.longitude) * cos(a.latitude * .pi / 180)
+        let degrees = atan2(east, b.latitude - a.latitude) * 180 / .pi
+        return degrees < 0 ? degrees + 360 : degrees
+    }
+
     /// Looks ahead from behind. Faster means further out.
     static func behind(_ fix: LocationFeed.Fix, course: Double, nearest: Double) -> MapCameraPosition {
         .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: fix.lat, longitude: fix.lon),

@@ -91,6 +91,10 @@ export function encodeTimetable(tt: Timetable): Uint8Array {
     routes: tt.routes,
     services: tt.services,
     tripIds: tt.patterns.map((p) => p.trips.map((t) => t.tripId)),
+    // [pattern, no boarding, no alighting] for the patterns that have either. Older readers ignore it (v215).
+    ...(tt.patterns.some((p) => p.noBoard || p.noAlight)
+      ? { restrictions: tt.patterns.flatMap((p, i) => (p.noBoard || p.noAlight ? [[i, p.noBoard ?? [], p.noAlight ?? []]] : [])) }
+      : {}),
   });
   const headerBytes = new TextEncoder().encode(header);
   const w = new Writer();
@@ -172,5 +176,10 @@ export function decodeTimetable(bytes: Uint8Array): Timetable {
     }
     return { routeIndex, stops: patternStops, trips };
   });
+  for (const [i, noBoard, noAlight] of (header.restrictions ?? []) as [number, number[], number[]][]) {
+    const pattern = patterns[i] as Pattern;
+    if (noBoard.length) pattern.noBoard = noBoard;
+    if (noAlight.length) pattern.noAlight = noAlight;
+  }
   return { formatVersion: header.formatVersion, generatedAt: header.generatedAt, stops, routes: header.routes, patterns, services: header.services };
 }

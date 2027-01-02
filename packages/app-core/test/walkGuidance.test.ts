@@ -217,3 +217,25 @@ describe('a made-up position for desk testing (v91)', () => {
     expect(weak.views.every((v) => v.status === 'poor_signal' && !v.offerReroute)).toBe(true);
   });
 });
+
+describe('a walk that ends close to where it starts', () => {
+  // Out 100 m east, across 20 m, and back: the end is 20 m north of the start.
+  const at = (eastM: number, northM: number) => ({ lat: LAT0 + northM / 111_320, lon: LON0 + eastM / (111_320 * Math.cos((LAT0 * Math.PI) / 180)) });
+  const loop = { path: [at(0, 0), at(100, 0), at(100, 20), at(0, 20)], manoeuvres: [], situations: [], settings: walkIt() && startWalkGuide(walkIt()).settings, speedMps: 1.25 };
+
+  it('has not arrived on a first fix that is nearer the end than the start', () => {
+    const { view } = stepWalkGuide(loop, INITIAL_GUIDE_STATE, { ...at(3, 14), accuracyM: 10, tSec: 0 });
+    expect(view.status).not.toBe('arrived');
+    expect(view.leftM).toBeGreaterThan(180);
+  });
+
+  it('arrives once it has been walked', () => {
+    let state = INITIAL_GUIDE_STATE;
+    let status = '';
+    for (const [i, [e, n]] of [[0, 0], [50, 0], [100, 0], [100, 20], [50, 20], [2, 20]].entries()) {
+      const out = stepWalkGuide(loop, state, { ...at(e!, n!), accuracyM: 10, tSec: i * 40 });
+      state = out.state; status = out.view.status;
+    }
+    expect(status).toBe('arrived');
+  });
+});

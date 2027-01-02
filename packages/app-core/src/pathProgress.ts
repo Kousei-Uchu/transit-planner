@@ -25,8 +25,11 @@ const M_PER_DEG_LAT = 111_320;
  * metre over the few hundred metres of a walk. Segment lengths use haversine so the total matches the rest of
  * the app. Repeated points are ignored. A path with fewer than two distinct points has no length: the result
  * is zero progress, with the distance to the one point (or Infinity for an empty path) as the cross-track.
+ *
+ * With `maxAlongM`, only the path up to that many metres from the start is considered. A walk that loops back past its
+ * start has two places near the same position, and this keeps the later one from being picked before it has been walked.
  */
-export function progressAlongPath(path: readonly LatLon[], fix: LatLon): PathProgress {
+export function progressAlongPath(path: readonly LatLon[], fix: LatLon, maxAlongM = Infinity): PathProgress {
   const pts: LatLon[] = [];
   for (const p of path) {
     const last = pts[pts.length - 1];
@@ -56,7 +59,8 @@ export function progressAlongPath(path: readonly LatLon[], fix: LatLon): PathPro
   let bestDist = Infinity;
   let bestSeg = 0;
   let bestT = 0;
-  for (let i = 0; i + 1 < pts.length; i++) {
+  let startM = 0;
+  for (let i = 0; i + 1 < pts.length && startM <= maxAlongM; startM += segLen[i]!, i++) {
     const [ax, ay] = toXY(pts[i]!);
     const [bx, by] = toXY(pts[i + 1]!);
     const dx = bx - ax;
@@ -64,7 +68,7 @@ export function progressAlongPath(path: readonly LatLon[], fix: LatLon): PathPro
     const len2 = dx * dx + dy * dy;
     // The fix is the origin of this frame, so the projection parameter is (-a . d) / |d|^2.
     let t = len2 === 0 ? 0 : (-ax * dx - ay * dy) / len2;
-    t = Math.max(0, Math.min(1, t));
+    t = Math.max(0, Math.min(1, t, (maxAlongM - startM) / segLen[i]!));
     const px = ax + t * dx;
     const py = ay + t * dy;
     const dist = Math.hypot(px, py);

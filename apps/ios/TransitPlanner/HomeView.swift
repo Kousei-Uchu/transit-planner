@@ -204,24 +204,31 @@ struct HomeView: View {
                 .accessibilityIdentifier("goButton")
             Button("Options, tolls and car parks") { extra = .drive }.frame(maxWidth: .infinity, minHeight: 36)
         } else if mode == .transit, !model.journeys.isEmpty {
-            ScrollView {
-                ForEach(Array(model.journeys.enumerated()), id: \.offset) { index, journey in
-                    let fare = model.fares.indices.contains(index) ? model.fares[index] : nil
-                    NavigationLink { JourneyView(journey: journey, fare: fare, liveIndex: index) } label: {
-                        JourneyRow(journey: journey, fare: fare, live: model.liveSummary(at: index)).card(padding: 12)
-                    }
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("journeyCard-\(index)")
-                }
+            // One journey is shown as it is, so the panel is only as tall as its card (v214).
+            if model.journeys.count == 1 {
+                journeyCards
+            } else {
+                ScrollView { journeyCards }.frame(height: 260)
             }
-            // No taller than what is in it, so one journey does not leave an empty panel.
-            .frame(height: min(CGFloat(model.journeys.count) * 140, 260))
         } else if origin == nil {
             Text(location.denied ? "Location is off. Choose where you are starting from." : "Finding where you are. You can also choose a start.").foregroundStyle(.muted)
         } else if mode == .transit, let message = model.message {
             Text(message).foregroundStyle(.orange)
         } else {
             Button("Show routes") { Task { await plan() } }.buttonStyle(PrimaryButtonStyle())
+        }
+    }
+
+    private var journeyCards: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(model.journeys.enumerated()), id: \.offset) { index, journey in
+                let fare = model.fares.indices.contains(index) ? model.fares[index] : nil
+                NavigationLink { JourneyView(journey: journey, fare: fare, liveIndex: index) } label: {
+                    JourneyRow(journey: journey, fare: fare, live: model.liveSummary(at: index)).card(padding: 12)
+                }
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("journeyCard-\(index)")
+            }
         }
     }
 

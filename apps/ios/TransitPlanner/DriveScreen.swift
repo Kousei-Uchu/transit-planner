@@ -536,6 +536,7 @@ struct DriveRouteLine: MapContent {
                 .stroke(Color.blue.opacity(stretch.tunnel ? 0.65 : 1),
                         style: StrokeStyle(lineWidth: 5, lineCap: stretch.tunnel ? .butt : .round, lineJoin: .round,
                                            dash: stretch.tunnel ? [8, 6] : []))
+                .mapOverlayLevel(level: .aboveLabels)
         }
     }
 }
