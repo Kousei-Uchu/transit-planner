@@ -361,10 +361,12 @@ export interface PersonalisedWalking {
  * The estimators the engine should use. Layers, bottom to top: the tuned baseline, the population model if given, the
  * person's own pace if given and not empty. With neither, `walk` and `transferWalk` behave exactly like the engine's defaults.
  */
-export function personalisedWalking(input: { summary?: CalibrationSummary; model?: QuantileWalkModel } = {}): PersonalisedWalking {
+export function personalisedWalking(input: { summary?: CalibrationSummary; model?: QuantileWalkModel; access?: WalkEstimator } = {}): PersonalisedWalking {
   const underneath = (b: WalkEstimator): WalkEstimator => (input.model ? new TreeWalkEstimator(b, input.model) : b);
   const top = (r: WalkEstimator): WalkEstimator => (input.summary && input.summary.n > 0 ? new PersonalWalkEstimator(r, input.summary) : r);
-  const referenceWalk = underneath(new BaselineWalkEstimator(TUNED_WALK_OPTIONS));
+  // `access` replaces the base for walks to the first stop and from the last (v217: footpath distances). Transfers stay on the
+  // formula: the engine works out every stop-to-stop walk when it is built, far too many to route on a phone.
+  const referenceWalk = underneath(input.access ?? new BaselineWalkEstimator(TUNED_WALK_OPTIONS));
   const referenceTransferWalk = underneath(new BaselineWalkEstimator(TUNED_TRANSFER_WALK_OPTIONS));
   return { walk: top(referenceWalk), transferWalk: top(referenceTransferWalk), referenceWalk, referenceTransferWalk };
 }

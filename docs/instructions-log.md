@@ -923,3 +923,9 @@ How this was applied (v215): the next item named after v214, pick-up and set-dow
 > [pasted the fetch and build output, and uploaded the v215 report zip]
 
 How this was applied (v216): fixes for what the report showed and the early "You have arrived"; see `STATUS.md`.
+
+> continue work.
+
+(Sent with a context export from the v214 to v216 conversation and the v216 report zip.)
+
+How this was applied (v217): the next task named after v216, making journey walk times match the walking guidance; see `STATUS.md`.

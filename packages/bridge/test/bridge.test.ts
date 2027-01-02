@@ -448,6 +448,20 @@ function checks(make: () => Bridge, bytes: Uint8Array): void {
     expect(ask(b, 'walkPath', { from: walkFrom, to: walkFrom }).result).toEqual({ path: [] }); // too short to route
   });
 
+  it('plans a walk over the same footpath the guidance follows once the graph is loaded (v217)', () => {
+    const b = make();
+    b.loadTimetable(bytes);
+    const walkOnly = () => ask(b, 'plan', { origin: walkFrom, destination: walkTo, date: '2026-12-08', departAt: hm(8, 30) })
+      .result.journeys.find((j: { legs: { kind: string }[] }) => j.legs.length === 1 && j.legs[0]!.kind === 'walk');
+    const before = walkOnly();
+    b.loadWalkGraph(walkGraphBytes);
+    const after = walkOnly();
+    const guided = ask(b, 'walkGuideStart', { from: walkFrom, to: walkTo }).result.totalM;
+    expect(before.legs[0].distanceM).toBeLessThan(guided - 20); // straight line x 1.3 understates this walk
+    expect(Math.abs(after.legs[0].distanceM - guided)).toBeLessThanOrEqual(2);
+    expect(after.arriveSec).toBeGreaterThan(before.arriveSec);
+  });
+
   it('offers the next walk and steps with made-up positions, on or off the path (v93)', () => {
     const b = make();
     b.loadTimetable(bytes);

@@ -1,5 +1,6 @@
 import {
   TransitEngine, WalkRouter, drawnWalk, planOptions, addObservation, calibrationSummary, decodeTimetable, deserializeWalkGraph, emptyCalibration, parseCalibration, personalisedWalking, planMultiStop,
+  BaselineWalkEstimator, FeaturedWalkEstimator, TUNED_WALK_OPTIONS, type WalkEstimator,
   type CalibrationState, type CalibrationSummary, type TransitMode, type Journey, type JourneyQuery, type MultiStopRequest, type MultiStopResult, type Timetable, decodePolyline, sliceShape, utf8Decode,
 } from '@transit/engine';
 import {
@@ -445,10 +446,19 @@ export function createBridge(): Bridge {
     }
   };
 
-  /** Builds the engine with the personal pace when there is one. With none the estimators equal the engine's own defaults. */
+  /**
+   * Walks to the first stop and from the last (v217): the tuned formula, corrected by the real footpath once the walking
+   * graph is loaded, so the journey and the walking guidance measure the same path. Looked up at each call, so loading the
+   * graph does not rebuild the engine. The corrections' constants are unfitted guesses (docs/walking-graph.md).
+   */
+  let footpathWalk: FeaturedWalkEstimator | undefined;
+  const formulaWalk = new BaselineWalkEstimator(TUNED_WALK_OPTIONS);
+  const accessWalk: WalkEstimator = { estimate: (from, to) => (footpathWalk ?? formulaWalk).estimate(from, to) };
+
+  /** Builds the engine with the personal pace when there is one. Changes between stops use the formula (see `personalisedWalking`). */
   const buildEngine = (): TransitEngine | undefined => {
     if (!timetable) return undefined;
-    const { walk, transferWalk } = personalisedWalking({ summary: paceSummary });
+    const { walk, transferWalk } = personalisedWalking({ summary: paceSummary, access: accessWalk });
     engine = new TransitEngine(timetable, { walkEstimator: walk, transferWalkEstimator: transferWalk });
     return engine;
   };
@@ -992,7 +1002,7 @@ export function createBridge(): Bridge {
         return { watching: 0 };
       }
       // Planned times come from the estimators directly under the personal pace, never from the leg's own (already personal) times.
-      const reference = personalisedWalking({});
+      const reference = personalisedWalking({ access: accessWalk });
       const watches = startJourneyWatches(current.journeys[a.index as number]!, reference);
       walkWatches = { watches, learn: true };
       return { watching: watches.length };
@@ -1333,6 +1343,7 @@ export function createBridge(): Bridge {
     loadWalkGraph(bytes) {
       return reply(() => {
         walkRouter = new WalkRouter(deserializeWalkGraph(bytes));
+        footpathWalk = new FeaturedWalkEstimator(walkRouter, { baseline: TUNED_WALK_OPTIONS });
         walkGuide = undefined;
         return { bytes: bytes.length };
       });

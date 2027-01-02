@@ -39,6 +39,15 @@ if [ "${1:-}" != "--shots" ]; then
 fi
 step prep bash apps/ios/scripts/prep.sh || say "prep failed: the build below may use an old project."
 
+# The walks behind the screenshots, worked out on the real data (v217). --jitless is nearer the iPhone's JavaScript speed.
+walk_check() {
+  npx esbuild tools/bench/src/check-guided-walk.ts --bundle --platform=node --format=cjs --outfile="$WORK/walk-check.cjs" --log-level=warning &&
+    node --jitless --max-old-space-size=4096 "$WORK/walk-check.cjs"
+}
+if [ -f data/timetable.bin ] && [ -f data/walkgraph.bin ]; then
+  step walk-check walk_check && { say "--- walk check"; cat "$S/logs/walk-check.log" | tee -a "$SUMMARY"; }
+fi
+
 SIM="$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')"
 [ -n "$SIM" ] || { say "No iPhone simulator is installed."; }
 xcrun simctl boot "$SIM" >/dev/null 2>&1
